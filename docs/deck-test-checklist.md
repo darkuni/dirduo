@@ -41,7 +41,7 @@ and Wayland session, the SD card and a real server. Roughly 15 minutes.
 - [ ] Network arrow > Add Server...: add your NAS (SFTP or SMB). It appears in the arrow menu, Go > Network and Servers, and the tree's Network group. Manage Servers... edits and removes.
 - [ ] Network arrow > Android Devices..., with DirDuo open on the phone at its Devices screen: the phone shows up. Pair: same six digits on both; yes on both. It is on the drives bar.
 - [ ] Open the phone, copy a folder each way, rename something, delete it. Double-click a picture and a video on it: they open.
-- [ ] Put the phone to sleep and click it: a plain message within a few seconds, no hang. Wake it, turn its Wi-Fi off and on, open it again.
+- [ ] Put the phone to sleep and click it: a plain message within ten seconds, no hang. Wake it, turn its Wi-Fi off and on, open it again.
 - [ ] Customize a toolbar, add a button, New Script; select some files and click it: the output window lists them. Try `# dirduo: terminal`, and a script that fails (`exit 1`).
 - [ ] Right-click a ROM or a text file > Open With: your apps (Flatpak ones too) are listed with icons. Other Application...: tick Always use; double-clicking the file now opens it there.
 - [ ] F3 viewer: an MP3 shows its tags and Play; it plays, the bar moves. Arrow to another file: it stops. A 7z or RAR lists what is inside.
