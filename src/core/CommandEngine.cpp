@@ -1,5 +1,7 @@
 #include "core/CommandEngine.h"
 
+#include "core/Devices.h"
+
 #include "core/AliasManager.h"
 #include "core/Archive.h"
 #include "core/Attributes.h"
@@ -103,7 +105,7 @@ void CommandEngine::recordNew(const QStringList &paths, const QString &what)
 QStringList CommandEngine::commandNames()
 {
     return {QStringLiteral("Archive"), QStringLiteral("Checksum"), QStringLiteral("Clean"), QStringLiteral("Clipboard"), QStringLiteral("Collection"), QStringLiteral("Copy"), QStringLiteral("CreateFolder"),
-            QStringLiteral("Delete"), QStringLiteral("Duplicates"), QStringLiteral("Favorite"), QStringLiteral("Find"), QStringLiteral("Go"),
+            QStringLiteral("Delete"), QStringLiteral("Device"), QStringLiteral("Duplicates"), QStringLiteral("Favorite"), QStringLiteral("Find"), QStringLiteral("Go"),
             QStringLiteral("Image"), QStringLiteral("Join"),
             QStringLiteral("Layout"), QStringLiteral("MakeLink"), QStringLiteral("Metadata"), QStringLiteral("Move"), QStringLiteral("OpenWith"), QStringLiteral("Print"),
             QStringLiteral("Properties"), QStringLiteral("Rename"), QStringLiteral("Script"), QStringLiteral("Search"), QStringLiteral("Select"), QStringLiteral("Server"), QStringLiteral("Set"), QStringLiteral("SetAttr"), QStringLiteral("Settings"), QStringLiteral("Show"),
@@ -239,6 +241,8 @@ bool CommandEngine::execute(const ParsedCommand &cmd, CommandContext &ctx, QStri
         return cmdSteam(cmd, ctx, error);
     if (cmd.is(QStringLiteral("Terminal")))
         return cmdTerminal(cmd, ctx, error);
+    if (cmd.is(QStringLiteral("Device")))
+        return cmdDevice(cmd, ctx, error);
     if (cmd.is(QStringLiteral("Server")))
         return cmdServer(cmd, ctx, error);
     if (cmd.is(QStringLiteral("OpenWith")))
@@ -708,6 +712,30 @@ bool CommandEngine::cmdTerminal(const ParsedCommand &cmd, CommandContext &ctx, Q
     if (program.isEmpty())
         program = Prefs::instance()->values().terminal; // Preferences > General
     return HostRun::openTerminal(dir, program, error);
+}
+
+bool CommandEngine::cmdDevice(const ParsedCommand &cmd, CommandContext &ctx, QString *error)
+{
+    const bool forget = cmd.hasArg(QStringLiteral("FORGET"));
+    if (!forget && !cmd.hasArg(QStringLiteral("GO")))
+        return ctx.tool(cmd, error); // the window: find, pair, forget
+    const QString name = cmd.value(forget ? QStringLiteral("FORGET") : QStringLiteral("GO"));
+    const Device d = Devices::instance()->byName(name);
+    if (d.fingerprint.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("There is no paired device called \"%1\".").arg(name);
+        return false;
+    }
+    if (forget)
+        return Devices::instance()->remove(d.fingerprint);
+    ParsedCommand go;
+    go.name = QStringLiteral("Go");
+    go.positional << d.url();
+    for (const QString &f : {QStringLiteral("NEWTAB"), QStringLiteral("OPENINDEST")}) {
+        if (cmd.hasFlag(f))
+            go.positional << f;
+    }
+    return cmdGo(go, ctx, error);
 }
 
 bool CommandEngine::cmdServer(const ParsedCommand &cmd, CommandContext &ctx, QString *error)

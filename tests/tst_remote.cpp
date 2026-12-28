@@ -9,7 +9,9 @@
 #include "core/JobManager.h"
 #include "core/Location.h"
 #include "core/Paths.h"
+#include "core/Devices.h"
 #include "kio/KioBackend.h"
+#include "peer/PeerClient.h"
 
 #include <QDir>
 #include <QFile>
@@ -71,7 +73,8 @@ private Q_SLOTS:
         if (ftp.isEmpty() || sftp.isEmpty())
             QSKIP("No test servers; run tests/remote/run-remote-tests.sh");
         QVERIFY(m_local.isValid());
-        Paths::setConfigDirOverride(m_local.filePath(QStringLiteral("config")));
+        // The dirduo:// worker is another process and reads the same settings,
+        // so they are where the script points XDG_CONFIG_HOME (a throwaway).
         Paths::setDataHomeOverride(m_local.filePath(QStringLiteral("data")));
         m_kio = std::make_unique<KioBackend>();
     }
@@ -357,6 +360,103 @@ private Q_SLOTS:
         QCOMPARE(readFile(out + QStringLiteral("/Galaga.d64")).size(), 1000);
 
         QVERIFY(m_kio->archiveLocation(local + QStringLiteral("/extracted/Galaga.d64")).isEmpty());
+    }
+
+    // ---------------------------------------------------------- paired devices
+
+    void deviceEndToEnd()
+    {
+        const QString address = qEnvironmentVariable("DIRDUO_TEST_DEVICE");
+        if (address.isEmpty())
+            QSKIP("No stand-in phone (DIRDUO_ANDROID is not set)");
+        const QString dir = qEnvironmentVariable("DIRDUO_TEST_DEVICE_DIR");
+        Device d;
+        bool paired = false;
+        const Peer::Error e = Peer::pair(address, [](const QString &, const QString &, Peer::Connection &) { return true; }, &d, &paired);
+        QVERIFY2(!e && paired, qPrintable(e.text));
+        const QString top = d.url();
+        QCOMPARE(names(list(top)), QStringList{QStringLiteral("Internal storage")});
+        const QString root = Location::join(top, QStringLiteral("Internal storage"));
+
+        // Up, with a tree, odd names, an empty file and dates kept.
+        const QString odd = QStringLiteral("Fot\u00f3 \U0001F3AE #1 100%?.d64");
+        writeFile(local + QStringLiteral("/roms/c64/") + odd, QByteArray(5 * 1024 * 1024 + 3, 'g'));
+        writeFile(local + QStringLiteral("/roms/empty"), {});
+        const QDateTime when = QDateTime::fromSecsSinceEpoch(1600000000);
+        {
+            QFile f(local + QStringLiteral("/roms/c64/") + odd);
+            QVERIFY(f.open(QIODevice::ReadWrite));
+            QVERIFY(f.setFileTime(when, QFileDevice::FileModificationTime));
+        }
+        runCopy({local + QStringLiteral("/roms")}, root, JobType::Copy);
+        QCOMPARE(readFile(dir + QStringLiteral("/roms/c64/") + odd), QByteArray(5 * 1024 * 1024 + 3, 'g'));
+        QVERIFY(QFile::exists(dir + QStringLiteral("/roms/empty")));
+        QCOMPARE(QFileInfo(dir + QStringLiteral("/roms/c64/") + odd).lastModified(), when);
+        const QString roms = Location::join(root, QStringLiteral("roms"));
+        const FileItemList in = list(roms);
+        QCOMPARE(names(in), (QStringList{QStringLiteral("c64"), QStringLiteral("empty")}));
+
+        // Down.
+        QDir().mkpath(local + QStringLiteral("/down"));
+        runCopy({roms}, local + QStringLiteral("/down"), JobType::Copy);
+        QCOMPARE(readFile(local + QStringLiteral("/down/roms/c64/") + odd).size(), 5 * 1024 * 1024 + 3);
+        QCOMPARE(QFileInfo(local + QStringLiteral("/down/roms/c64/") + odd).lastModified(), when);
+        QVERIFY(QFile::exists(local + QStringLiteral("/down/roms/empty")));
+
+        // On the device: new folder, rename, replace, move, copy.
+        QString why;
+        const QString box = Location::join(root, QStringLiteral("Box"));
+        QVERIFY2(m_kio->mkdir(box, &why), qPrintable(why));
+        QVERIFY(!m_kio->mkdir(box, &why));
+        QVERIFY2(m_kio->rename(Location::join(roms, QStringLiteral("empty")), Location::join(roms, QStringLiteral("none.txt")), &why), qPrintable(why));
+        QVERIFY(QFile::exists(dir + QStringLiteral("/roms/none.txt")));
+        QVERIFY(!m_kio->rename(Location::join(roms, QStringLiteral("none.txt")), Location::join(roms, QStringLiteral("c64")), &why));
+        runCopy({Location::join(roms, QStringLiteral("none.txt"))}, box, JobType::Move);
+        QVERIFY(QFile::exists(dir + QStringLiteral("/Box/none.txt")));
+        QVERIFY(!QFile::exists(dir + QStringLiteral("/roms/none.txt")));
+        writeFile(local + QStringLiteral("/none.txt"), "new");
+        JobSpec again;
+        again.type = JobType::Copy;
+        again.sources = {local + QStringLiteral("/none.txt")};
+        again.destDir = box;
+        again.whenExists = CollisionAction::Skip;
+        run(again);
+        QCOMPARE(readFile(dir + QStringLiteral("/Box/none.txt")), QByteArray());
+        again.whenExists = CollisionAction::Replace;
+        QCOMPARE(run(again).state, JobState::Finished);
+        QCOMPARE(readFile(dir + QStringLiteral("/Box/none.txt")), QByteArray("new"));
+        runCopy({roms}, box, JobType::Copy); // device to the same device
+        QCOMPARE(readFile(dir + QStringLiteral("/Box/roms/c64/") + odd).size(), 5 * 1024 * 1024 + 3);
+
+        // Moving off the device removes it there.
+        runCopy({Location::join(box, QStringLiteral("none.txt"))}, local + QStringLiteral("/down"), JobType::Move);
+        QCOMPARE(readFile(local + QStringLiteral("/down/none.txt")), QByteArray("new"));
+        QVERIFY(!QFile::exists(dir + QStringLiteral("/Box/none.txt")));
+
+        // Read only, then access taken away: the reason reaches the user.
+        auto access = [](const char *what) {
+            QFile f(qEnvironmentVariable("DIRDUO_TEST_DEVICE_CONTROL"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(what);
+        };
+        access("READ");
+        QVERIFY(!m_kio->mkdir(Location::join(root, QStringLiteral("Nope")), &why));
+        QVERIFY2(why.contains(QStringLiteral("read only")), qPrintable(why));
+        access("FULL");
+
+        JobSpec del;
+        del.type = JobType::Delete;
+        del.sources = {roms, box};
+        QCOMPARE(run(del).state, JobState::Finished);
+        QVERIFY(QDir(dir).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+
+        // Forgotten here: a plain message, no crash.
+        QVERIFY(Devices::instance()->remove(d.fingerprint));
+        DirLister lister;
+        QSignalSpy failed(&lister, &DirLister::failed);
+        lister.open(top);
+        QVERIFY(failed.wait(15000));
+        QVERIFY2(failed.first().at(1).toString().contains(QStringLiteral("No paired device")), qPrintable(failed.first().at(1).toString()));
     }
 
 private:

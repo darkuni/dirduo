@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, paired-devices]
   pull_request:
   workflow_dispatch:
 
@@ -16,7 +16,7 @@ jobs:
       - name: Install Qt
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qt6-base-dev qt6-base-dev-tools libgl-dev ninja-build pkgconf libtag1-dev libexiv2-dev qt6-multimedia-dev qt6-declarative-dev libpoppler-qt6-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qt6-base-dev qt6-base-dev-tools libgl-dev ninja-build pkgconf libtag1-dev libexiv2-dev qt6-multimedia-dev qt6-declarative-dev libpoppler-qt6-dev libssl-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - name: Configure
         run: cmake -S . -B build -G Ninja
       - name: Build
@@ -50,6 +50,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-dev-tools \
             libkf6kio-dev extra-cmake-modules kio-extras kio6 libtag-dev libexiv2-dev qt6-multimedia-dev qt6-declarative-dev libpoppler-qt6-dev \
+            libssl-dev default-jre-headless curl unzip \
             python3 python3-pyftpdlib openssh-server openssh-client dbus dbus-daemon
       - name: Configure
         run: cmake -S . -B build -G Ninja
@@ -66,8 +67,35 @@ jobs:
             grep -E "^FAIL!|Loc: \[|Actual|Expected|tests failed|\*\*\*|\(Failed\)|Timeout|Exception|SegFault|Subprocess|QFATAL|Received a fatal" ctest.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
           fi
           exit $status
-      - name: Remote tests (FTP, SFTP, archives)
-        run: timeout 300 tests/remote/run-remote-tests.sh build
+      # The phone's side of dirduo://, from the Android app itself.
+      - uses: actions/checkout@v4
+        with:
+          repository: darkuni/dirduo-android
+          ref: 0ae89c7b517958a293835a3a40a692ea2cbb15b2
+          path: android
+      - name: Kotlin compiler
+        run: |
+          curl -fsSL -o /tmp/k.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip
+          unzip -q /tmp/k.zip -d /opt
+      - name: Remote tests (FTP, SFTP, archives, paired devices)
+        env:
+          DIRDUO_ANDROID: ${{ github.workspace }}/android
+          KOTLINC: /opt/kotlinc/bin/kotlinc
+        run: |
+          timeout 500 tests/remote/run-remote-tests.sh build
+          DIRDUO_REMOTE_PROGRAM=tst_devices timeout 300 tests/remote/run-remote-tests.sh build
+          DIRDUO_REMOTE_PROGRAM=tst_ui timeout 300 tests/remote/run-remote-tests.sh build pairedDevices pairingInTheWindow
+
+      - name: Temporary look at the screens
+        env:
+          DIRDUO_ANDROID: ${{ github.workspace }}/android
+          KOTLINC: /opt/kotlinc/bin/kotlinc
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends breeze-icon-theme qt6-svg-plugins python3-pil fonts-noto-core >/dev/null
+          DIRDUO_REMOTE_PROGRAM=dirduo_snapshot timeout 400 tests/remote/run-remote-tests.sh build /tmp/shots > /tmp/snap.log 2>&1 || tail -20 /tmp/snap.log
+          for n in 70-phone 71-phone-camera 72-android-devices 73-pairing; do
+            python3 -c "import sys,io,base64;from PIL import Image;b=io.BytesIO();Image.open(sys.argv[1]).convert('RGB').save(b,'JPEG',quality=70);s=base64.b64encode(b.getvalue()).decode();[print('SHOT',sys.argv[2],s[i:i+3000]) for i in range(0,len(s),3000)]" /tmp/shots/$n.png $n || true
+          done
 
   # One Flatpak per architecture: x86_64 for the Steam Deck, aarch64 for the
   # Steam Frame. Both build natively on GitHub's own runners.

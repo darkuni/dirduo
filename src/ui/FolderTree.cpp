@@ -437,9 +437,11 @@ void FolderTree::rebuild(const QList<DriveEntry> &drives)
                                            QStringLiteral("Aliases")};
         }
     }
-    // The network: Windows and Samba shares, and the saved servers.
+    // The network: Windows and Samba shares, paired devices, and the saved servers.
     roots << FolderTreeModel::Root{QStringLiteral("Windows Shares"), QStringLiteral("smb:/"), QStringLiteral("network-workgroup"),
                                    QStringLiteral("Network")};
+    for (const DriveEntry &d : DriveList::devices())
+        roots << FolderTreeModel::Root{d.name, d.path, DriveList::iconName(d.kind), QStringLiteral("Network")};
     for (const Server &sv : Servers::instance()->items())
         roots << FolderTreeModel::Root{sv.name, sv.url, QStringLiteral("network-server"), QStringLiteral("Network")};
     auto same = [](const QList<FolderTreeModel::Root> &a, const QList<FolderTreeModel::Root> &b) {

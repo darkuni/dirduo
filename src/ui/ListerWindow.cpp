@@ -1,5 +1,7 @@
 #include "ui/ListerWindow.h"
 #include "ui/IndexSearch.h"
+#include "core/Devices.h"
+#include "core/DriveList.h"
 #include "core/FileIndex.h"
 #include "core/StatusFormat.h"
 #include "core/ContextMenus.h"
@@ -35,6 +37,7 @@
 #include "ui/OpenWithDialog.h"
 #include "core/Apps.h"
 #include "core/Executables.h"
+#include "ui/DevicesDialog.h"
 #include "ui/ServerDialog.h"
 #include "core/Servers.h"
 #include "ui/PropertiesDialog.h"
@@ -90,6 +93,7 @@
 #include <QSettings>
 #include <QSplitter>
 #include <QTimer>
+#include <QUuid>
 #include <QCursor>
 #include <QToolTip>
 #include <QUrl>
@@ -2628,6 +2632,10 @@ void ListerWindow::customizeContextMenu(QMenu &menu, const QStringList &paths, F
 
 void ListerWindow::openFile(const QString &path)
 {
+    if (Devices::isDeviceUrl(path) && RemoteBackend::instance()) {
+        openDeviceFile(path);
+        return;
+    }
     if (Location::isRemote(path)) {
         if (RemoteBackend *backend = RemoteBackend::instance())
             backend->openFile(path);
@@ -2638,6 +2646,49 @@ void ListerWindow::openFile(const QString &path)
     // Programs run, as in Dolphin, rather than going to "open with".
     if (runProgram(path))
         return;
+    openLocalFile(path);
+}
+
+// Other applications know nothing of dirduo:// addresses, so a file on a
+// paired device is copied over first (with the usual progress window when it
+// is big) and the copy is opened. The copy is read-only: changes to it would
+// not find their way back, and this way the application says so.
+void ListerWindow::openDeviceFile(const QString &path)
+{
+    const QString base = Paths::userCacheHome() + QStringLiteral("/dirduo/from-devices");
+    // What was opened on earlier days has served its purpose.
+    const QFileInfoList old = QDir(base).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo &o : old) {
+        if (o.lastModified().daysTo(QDateTime::currentDateTime()) >= 1)
+            QDir(o.filePath()).removeRecursively();
+    }
+    const QString dir = base + QLatin1Char('/') + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (!QDir().mkpath(dir)) {
+        showError(QStringLiteral("Open"), QStringLiteral("Could not make a place for the copy in %1.").arg(base));
+        return;
+    }
+    JobSpec spec;
+    spec.type = JobType::Copy;
+    spec.sources = {path};
+    spec.destDir = dir;
+    spec.whenExists = CollisionAction::Replace;
+    const int id = m_app.jobs().enqueue(spec);
+    auto *once = new QObject(this);
+    connect(&m_app.jobs(), &JobManager::jobFinished, once, [this, once, id, dir, path](int done) {
+        if (done != id)
+            return;
+        once->deleteLater();
+        const JobSnapshot s = m_app.jobs().snapshot(id);
+        const QString copy = dir + QLatin1Char('/') + Location::fileName(path);
+        if (s.state != JobState::Finished || !QFileInfo::exists(copy))
+            return; // the job says what went wrong
+        QFile::setPermissions(copy, QFile::ReadOwner);
+        openLocalFile(copy); // never run: it came from somewhere else
+    });
+}
+
+void ListerWindow::openLocalFile(const QString &path)
+{
     // Pictures, music and video in DirDuo's viewer when Preferences > Viewer says so.
     const Prefs::Values::Viewer &vp = Prefs::instance()->values().viewer;
     if ((vp.openPictures && ViewerWindow::isPicture(path)) || (vp.openMedia && ViewerWindow::isMedia(path))) {
@@ -3412,6 +3463,15 @@ bool ListerWindow::tool(const ParsedCommand &cmd, QString *error)
         dlg->open();
         return true;
     }
+    if (cmd.is(QStringLiteral("Device"))) {
+        auto *dlg = new DevicesDialog(this);
+        dlg->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dlg, &DevicesDialog::openRequested, this, [this](const QString &url) {
+            runCommand(QStringLiteral("Go \"%1\"").arg(url));
+        });
+        dlg->open();
+        return true;
+    }
     if (cmd.is(QStringLiteral("Server"))) {
         if (cmd.hasFlag(QStringLiteral("ADD"))) {
             // Starting from the server folder being shown, with HERE (or when it is one).
@@ -3723,12 +3783,19 @@ void ListerWindow::fillDynamicMenu(QMenu *menu, const QString &kind, bool withCo
     } else if (kind == QLatin1String("servers")) {
         goAction(menu, QStringLiteral("Windows Shares"), QStringLiteral("Go smb:/"), QStringLiteral("Windows and Samba machines (SMB)"),
                  QStringLiteral("network-workgroup"));
+        const QList<Device> devices = Devices::instance()->items();
+        if (!devices.isEmpty())
+            menu->addSeparator();
+        for (const Device &d : devices)
+            goAction(menu, d.name, QStringLiteral("Go ") + quoted(d.url()), QStringLiteral("Paired Android device"), QStringLiteral("smartphone"));
         const QList<Server> saved = Servers::instance()->items();
         if (!saved.isEmpty())
             menu->addSeparator();
         for (const Server &sv : saved)
             goAction(menu, sv.name, QStringLiteral("Go ") + quoted(sv.url), sv.url, QStringLiteral("network-server"));
         menu->addSeparator();
+        connect(menu->addAction(QIcon::fromTheme(QStringLiteral("smartphone")), QStringLiteral("Android Devices...")), &QAction::triggered, this,
+                [this]() { runCommand(QStringLiteral("Device")); });
         connect(menu->addAction(QIcon::fromTheme(QStringLiteral("list-add")), QStringLiteral("Add Server...")), &QAction::triggered, this,
                 [this]() { runCommand(QStringLiteral("Server ADD")); });
         if (sourceTab() && Servers::isServerUrl(sourceTab()->path()))

@@ -1,5 +1,7 @@
 #include "core/DriveList.h"
 
+#include "core/Devices.h"
+#include "core/Location.h"
 #include "core/FileOps.h"
 
 #include <QDir>
@@ -198,14 +200,26 @@ QList<DriveEntry> scan()
     return build(currentMounts(), folders, QDir::homePath(), true);
 }
 
+QList<DriveEntry> devices()
+{
+    QList<DriveEntry> out;
+    for (const ::Device &d : Devices::instance()->items()) {
+        DriveEntry e;
+        e.kind = DriveEntry::Kind::Device;
+        e.name = d.name;
+        e.path = d.url();
+        out << e;
+    }
+    return out;
+}
+
 int indexContaining(const QList<DriveEntry> &drives, const QString &path)
 {
-    const QString p = QDir::cleanPath(path);
     int best = -1;
     int bestLen = -1;
     for (int i = 0; i < drives.size(); ++i) {
         const QString d = drives.at(i).path;
-        if (FileOps::isSameOrInside(p, d) && d.size() > bestLen) {
+        if (Location::isSameOrInside(path, d) && d.size() > bestLen) {
             best = i;
             bestLen = d.size();
         }
@@ -226,6 +240,8 @@ QString iconName(DriveEntry::Kind kind)
         return QStringLiteral("drive-removable-media-usb");
     case DriveEntry::Kind::Disk:
         return QStringLiteral("drive-harddisk");
+    case DriveEntry::Kind::Device:
+        return QStringLiteral("smartphone");
     }
     return QStringLiteral("drive-harddisk");
 }

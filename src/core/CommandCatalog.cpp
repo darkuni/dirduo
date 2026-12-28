@@ -33,6 +33,12 @@ QList<CommandInfo> buildCommands()
                       arg("PASSWORD=", {}, "Extract: for encrypted archives (asked for otherwise). Create: encrypt a zip with AES-256"),
                       arg("FILE=", {}, "What to use instead of the selection")},
                      QStringLiteral("Archive EXTRACT DEST")};
+    c << CommandInfo{QStringLiteral("Device"), QStringLiteral("Android phones and tablets paired with DirDuo for Android; nothing: the window to find, pair and forget them"),
+                     {arg("GO=", {}, "Open the device with this name"),
+                      arg("NEWTAB", {}, "With GO: in a new tab"),
+                      arg("OPENINDEST", {}, "With GO: in the destination"),
+                      arg("FORGET=", {}, "Forget the device with this name")},
+                     QStringLiteral("Device GO=\"Pixel 7\"")};
     c << CommandInfo{QStringLiteral("Server"), QStringLiteral("The server address book: SFTP, FTP, SMB and WebDAV places by name"),
                      {arg("GO=", {}, "Open the server with this name"),
                       arg("NEWTAB", {}, "With GO: in a new tab"),
@@ -414,6 +420,7 @@ QList<CatalogButton> buildButtons()
         b("File operations", "Checksums", "document-encrypt", "MD5 of the selection (right: SHA-256); verifies a selected .md5, .sha256 or .sfv list",
           "Checksum", "Checksum ALGO=sha256"),
         b("Navigation", "Network", "network-workgroup", "Windows and Samba machines on the network", "Go smb:/", "Server"),
+        b("Navigation", "Android Devices", "smartphone", "Find, pair and open Android phones and tablets running DirDuo", "Device"),
         b("Navigation", "Terminal", "utilities-terminal", "Open Konsole in the source folder", "Terminal", "Terminal PATH={destpath}"),
         b("Labels and tags", "Tags", "tag", "Labels, ratings, tags and description of the selection", "Tag"),
         b("Labels and tags", "Rate Up", "rating", "One more star", "Tag RATING=+", "Tag RATING=-"),

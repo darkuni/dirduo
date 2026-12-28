@@ -212,6 +212,7 @@ private:
     bool cmdSetAttr(const ParsedCommand &cmd, CommandContext &ctx, QString *error);
     bool cmdMakeLink(const ParsedCommand &cmd, CommandContext &ctx, QString *error);
     bool cmdTerminal(const ParsedCommand &cmd, CommandContext &ctx, QString *error);
+    bool cmdDevice(const ParsedCommand &cmd, CommandContext &ctx, QString *error);
     bool cmdServer(const ParsedCommand &cmd, CommandContext &ctx, QString *error);
     bool runScript(const QString &script, CommandContext &ctx);
     bool cmdOpenWith(const ParsedCommand &cmd, CommandContext &ctx, QString *error);
