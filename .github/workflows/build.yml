@@ -50,7 +50,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-dev-tools \
             libkf6kio-dev extra-cmake-modules kio-extras kio6 libtag-dev libexiv2-dev qt6-multimedia-dev qt6-declarative-dev libpoppler-qt6-dev \
-            libssl-dev default-jre-headless curl unzip \
+            libssl-dev openjdk-21-jre-headless curl unzip \
             python3 python3-pyftpdlib openssh-server openssh-client dbus dbus-daemon
       - name: Configure
         run: cmake -S . -B build -G Ninja
@@ -79,7 +79,7 @@ jobs:
           unzip -q /tmp/k.zip -d /opt
       - name: Remote tests (FTP, SFTP, archives, paired devices)
         env:
-          DIRDUO_ANDROID: ${{ github.workspace }}/android
+          DIRDUO_ANDROID: android
           KOTLINC: /opt/kotlinc/bin/kotlinc
         run: |
           timeout 500 tests/remote/run-remote-tests.sh build
@@ -88,7 +88,7 @@ jobs:
 
       - name: Temporary look at the screens
         env:
-          DIRDUO_ANDROID: ${{ github.workspace }}/android
+          DIRDUO_ANDROID: android
           KOTLINC: /opt/kotlinc/bin/kotlinc
         run: |
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends breeze-icon-theme qt6-svg-plugins python3-pil fonts-noto-core >/dev/null

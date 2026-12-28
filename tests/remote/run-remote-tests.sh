@@ -80,6 +80,7 @@ export DIRDUO_TEST_SFTP_DIR="$WORK/sftp"
 
 # The phone: its storage is $WORK/phone/phone.
 if [ -n "${DIRDUO_ANDROID:-}" ]; then
+    DIRDUO_ANDROID=$(cd "$DIRDUO_ANDROID" && pwd)
     mkdir -p "$WORK/phone"
     bash "$DIRDUO_ANDROID/windows/testpeer/run.sh" "$WORK/phone" 18687 > "$WORK/phone.log" 2>&1 &
     PHONE_PID=$!
