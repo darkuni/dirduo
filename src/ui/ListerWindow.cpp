@@ -3835,14 +3835,14 @@ void ListerWindow::fillDynamicMenu(QMenu *menu, const QString &kind, bool withCo
         if (!devices.isEmpty())
             menu->addSeparator();
         for (const Device &d : devices)
-            goAction(menu, d.name, QStringLiteral("Go ") + quoted(d.url()), QStringLiteral("Paired Android device"), QStringLiteral("smartphone"));
+            goAction(menu, d.name, QStringLiteral("Go ") + quoted(d.url()), QStringLiteral("Paired device"), QStringLiteral("smartphone"));
         const QList<Server> saved = Servers::instance()->items();
         if (!saved.isEmpty())
             menu->addSeparator();
         for (const Server &sv : saved)
             goAction(menu, sv.name, QStringLiteral("Go ") + quoted(sv.url), sv.url, QStringLiteral("network-server"));
         menu->addSeparator();
-        connect(menu->addAction(QIcon::fromTheme(QStringLiteral("smartphone")), QStringLiteral("Android Devices...")), &QAction::triggered, this,
+        connect(menu->addAction(QIcon::fromTheme(QStringLiteral("smartphone")), QStringLiteral("Paired Devices...")), &QAction::triggered, this,
                 [this]() { runCommand(QStringLiteral("Device")); });
         connect(menu->addAction(QIcon::fromTheme(QStringLiteral("list-add")), QStringLiteral("Add Server...")), &QAction::triggered, this,
                 [this]() { runCommand(QStringLiteral("Server ADD")); });

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(dirduo VERSION 0.3.0 LANGUAGES CXX)
+project(dirduo VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -66,6 +66,8 @@ add_library(dirduo_peer STATIC
     src/core/Devices.cpp
     src/peer/PeerClient.cpp
     src/peer/PeerDiscovery.cpp
+    src/peer/PeerFiles.cpp
+    src/peer/PeerServer.cpp
 )
 set_target_properties(dirduo_peer PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(dirduo_peer PUBLIC src)
@@ -100,6 +102,7 @@ add_library(dirduo_core STATIC
     src/core/HostRun.cpp
     src/core/Executables.cpp
     src/core/SelfUpdate.cpp
+    src/core/Sharing.cpp
     src/core/Servers.cpp
     src/core/ScriptRunner.cpp
     src/core/Apps.cpp
@@ -305,12 +308,16 @@ endif()
 if(DIRDUO_BUILD_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t aliases commandparser fileops trash jobmanager commandengine drives location listing condition rename foldersync find imageconvert metadata thumbnails history selectrules archive attributes apps filetags checksum statusformat scripting fileindex executables devices selfupdate)
+    foreach(t aliases commandparser fileops trash jobmanager commandengine drives location listing condition rename foldersync find imageconvert metadata thumbnails history selectrules archive attributes apps filetags checksum statusformat scripting fileindex executables devices selfupdate sharing)
         add_executable(tst_${t} tests/tst_${t}.cpp)
         target_link_libraries(tst_${t} PRIVATE dirduo_core Qt6::Test)
         add_test(NAME ${t} COMMAND tst_${t})
         set_tests_properties(${t} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endforeach()
+
+    # Shares a folder for the Android app's client: tests/remote/run-phone-client.sh
+    add_executable(dirduo_shareserver tests/shareserver.cpp)
+    target_link_libraries(dirduo_shareserver PRIVATE dirduo_core)
 
     # The archive test makes a hostile archive with libarchive itself.
     if(LIBARCHIVE_FOUND)

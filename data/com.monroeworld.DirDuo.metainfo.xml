@@ -85,6 +85,15 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-12-29" type="development">
+      <description>
+        <p>Your phone opens your Deck.</p>
+        <ul>
+          <li>Share this computer's home folder and drives with paired phones, tablets, Windows PCs and other Linux computers, everything or reading only, per device</li>
+          <li>Computers running DirDuo pair with each other</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-29" type="development">
       <description>
         <p>DirDuo opens your phone, and updates itself.</p>

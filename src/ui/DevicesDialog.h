@@ -8,13 +8,15 @@
 
 #include <memory>
 
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
 
-// Android phones and tablets running DirDuo: the paired ones, and those on
-// this network that could be. Pairing shows the same six digits on both
+// Devices running DirDuo: the paired ones, and those on this network that
+// could be, plus whether and how far this computer lets them in. Pairing shows the same six digits on both
 // screens; both people say yes and that is all there is to it.
 class DevicesDialog : public QDialog
 {
@@ -38,6 +40,8 @@ public:
     QLabel *codeLabel() const { return m_code; }
     QLabel *statusLabel() const { return m_status; }
     bool showsCode() const;
+    QCheckBox *shareBox() const { return m_share; }
+    QComboBox *accessBox() const { return m_access; }
 
 Q_SIGNALS:
     void openRequested(const QString &url);
@@ -54,6 +58,11 @@ private:
     void forgetCurrent();
     void typeAddress();
     void openCurrent();
+    void shareToggled(bool on);
+    void refreshSharing();
+    void incoming(int question, const QString &name, const QString &code);
+    void incomingOver(int question);
+    void select(const QString &fingerprint);
 
     QStackedWidget *m_pages;
     QListWidget *m_list;
@@ -71,4 +80,9 @@ private:
     bool m_searching = true;
     bool m_searchedOnce = false;
     std::shared_ptr<Pairing> m_pairing;
+    QCheckBox *m_share;
+    QLabel *m_shareText;
+    QComboBox *m_access;
+    QLabel *m_accessLabel;
+    int m_incoming = 0; // a device asks us, rather than we it
 };

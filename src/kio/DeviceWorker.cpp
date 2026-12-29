@@ -1,4 +1,4 @@
-// The KIO worker behind dirduo://: paired Android devices as folders. KIO
+// The KIO worker behind dirduo://: paired devices as folders. KIO
 // starts it as a process of its own, a few at a time per device.
 
 #include "peer/PeerClient.h"
@@ -235,7 +235,7 @@ private:
         if (d.fingerprint.isEmpty()) {
             m_client.reset();
             return WorkerResult::fail(KIO::ERR_WORKER_DEFINED,
-                                      QStringLiteral("No paired device is called \"%1\". Pair one with Go > Network and Servers > Android Devices...")
+                                      QStringLiteral("No paired device is called \"%1\". Pair one with Go > Network and Servers > Paired Devices...")
                                           .arg(url.host()));
         }
         if (!m_client || m_client->device().fingerprint != d.fingerprint)

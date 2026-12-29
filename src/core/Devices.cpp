@@ -116,7 +116,8 @@ QList<Device> Devices::items() const
     for (const QJsonValue &v : arr) {
         const QJsonObject o = v.toObject();
         Device d{o.value(QStringLiteral("host")).toString(), o.value(QStringLiteral("name")).toString(),
-                 o.value(QStringLiteral("fingerprint")).toString(), o.value(QStringLiteral("address")).toString()};
+                 o.value(QStringLiteral("fingerprint")).toString(), o.value(QStringLiteral("address")).toString(),
+                 o.value(QStringLiteral("access")).toString(), o.value(QStringLiteral("computer")).toBool()};
         if (!d.host.isEmpty() && isFingerprint(d.fingerprint))
             out << d;
     }
@@ -130,7 +131,9 @@ bool Devices::save(const QList<Device> &items, QString *error)
         arr.append(QJsonObject{{QStringLiteral("host"), d.host},
                                {QStringLiteral("name"), d.name},
                                {QStringLiteral("fingerprint"), d.fingerprint},
-                               {QStringLiteral("address"), d.address}});
+                               {QStringLiteral("address"), d.address},
+                               {QStringLiteral("access"), d.access},
+                               {QStringLiteral("computer"), d.computer}});
     QSaveFile f(file());
     if (f.open(QIODevice::WriteOnly)) {
         f.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
@@ -176,14 +179,14 @@ QString Devices::nameFor(const QUrl &url)
     return d.name.isEmpty() ? url.host() : d.name;
 }
 
-Device Devices::add(const QString &fingerprint, const QString &name, const QString &address, QString *error)
+Device Devices::add(const QString &fingerprint, const QString &name, const QString &address, QString *error, const QString &access)
 {
     if (!isFingerprint(fingerprint)) {
         if (error)
             *error = QStringLiteral("That is not a device's fingerprint.");
         return {};
     }
-    Device d{hostFrom(name), name, fingerprint, address};
+    Device d{hostFrom(name), name, fingerprint, address, access};
     {
         QLockFile lock(lockFile());
         lock.tryLock(3000);
@@ -192,6 +195,11 @@ Device Devices::add(const QString &fingerprint, const QString &name, const QStri
         for (Device &e : list) {
             if (e.fingerprint == fingerprint) {
                 d.host = e.host;
+                d.computer = e.computer;
+                if (address.isEmpty())
+                    d.address = e.address;
+                if (access.isEmpty())
+                    d.access = e.access;
                 e = d;
                 known = true;
             }
@@ -225,18 +233,41 @@ bool Devices::remove(const QString &fingerprint)
     return true;
 }
 
-void Devices::setAddress(const QString &fingerprint, const QString &address)
+bool Devices::change(const QString &fingerprint, const std::function<void(Device &)> &how)
 {
     QLockFile lock(lockFile());
     lock.tryLock(3000);
     QList<Device> list = items();
     for (Device &d : list) {
-        if (d.fingerprint == fingerprint && d.address != address) {
-            d.address = address;
-            save(list);
-            return;
-        }
+        if (d.fingerprint != fingerprint)
+            continue;
+        const Device was = d;
+        how(d);
+        return !(d == was) && save(list);
     }
+    return false;
+}
+
+void Devices::setAddress(const QString &fingerprint, const QString &address)
+{
+    bool first = false;
+    const bool did = change(fingerprint, [&](Device &d) {
+        first = d.address.isEmpty();
+        d.address = address;
+    });
+    if (did && first)
+        Q_EMIT changed(); // it has files to open now
+}
+
+void Devices::setComputer(const QString &fingerprint, bool computer)
+{
+    change(fingerprint, [&](Device &d) { d.computer = computer; });
+}
+
+void Devices::setAccess(const QString &fingerprint, const QString &access)
+{
+    if (change(fingerprint, [&](Device &d) { d.access = access; }))
+        Q_EMIT changed();
 }
 
 QByteArray Devices::identityPem(QString *error)

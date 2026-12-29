@@ -5,6 +5,7 @@
 #include "core/AliasManager.h"
 #include "core/Devices.h"
 #include "core/SelfUpdate.h"
+#include "core/Sharing.h"
 #include "core/DriveList.h"
 #include "peer/PeerClient.h"
 #include "ui/DevicesDialog.h"
@@ -569,17 +570,22 @@ int main(int argc, char *argv[])
         QFile::remove(info);
     }
 
-    // The Android Devices window: the list, and the question.
+    // The Paired Devices window: the list, and the question.
     {
         Device d = Devices::instance()->add(QString(64, QLatin1Char('a')), QStringLiteral("Pixel 7"), QStringLiteral("192.168.1.20:8687"));
+        Sharing::instance()->setPortForTesting(18793);
+        Sharing::instance()->start(nullptr);
+        Devices::instance()->setAccess(d.fingerprint, QStringLiteral("full"));
         DevicesDialog dlg(w);
         dlg.show();
         dlg.setFoundForTesting({Peer::Found{d.fingerprint, d.name, d.address},
-                                Peer::Found{QString(64, QLatin1Char('b')), QStringLiteral("Galaxy Tab S9"), QStringLiteral("192.168.1.31:8687")}});
-        dlg.list()->setCurrentRow(1);
+                                Peer::Found{QString(64, QLatin1Char('b')), QStringLiteral("Galaxy Tab S9"), QStringLiteral("192.168.1.31:8687"), false},
+                                Peer::Found{QString(64, QLatin1Char('e')), QStringLiteral("steamframe"), QStringLiteral("192.168.1.40:8687"), true}});
+        dlg.list()->setCurrentRow(0);
         shot(&dlg, out, QStringLiteral("72-android-devices"));
         dlg.showCodeForTesting(QStringLiteral("Galaxy Tab S9"), QStringLiteral("402918"));
         shot(&dlg, out, QStringLiteral("73-pairing"));
+        Sharing::instance()->stop();
         Devices::instance()->remove(d.fingerprint);
     }
 

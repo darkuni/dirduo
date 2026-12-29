@@ -5,9 +5,11 @@
 #include <QObject>
 #include <QString>
 
+#include <functional>
+
 class QUrl;
 
-// Android phones and tablets paired with DirDuo for Android. Each one is a
+// Phones, tablets and computers paired with this one. Each one is a
 // place of its own: dirduo://<host>/Internal storage/... The host is a short
 // form of its name; what really identifies a device is the fingerprint of its
 // certificate, checked on every connection.
@@ -21,10 +23,9 @@ struct Device
     QString name;        // Pixel 7
     QString fingerprint; // SHA-256 of its certificate, 64 hex digits
     QString address;     // where it was last seen, 192.168.1.20:8687
-    bool operator==(const Device &o) const
-    {
-        return host == o.host && name == o.name && fingerprint == o.fingerprint && address == o.address;
-    }
+    QString access;      // to this computer's files: "full", "read", "none"; empty: never said
+    bool computer = false; // runs DirDuo for Linux
+    bool operator==(const Device &o) const = default;
     QString url() const;
 };
 
@@ -47,9 +48,13 @@ public:
 
     // After pairing. A device paired before keeps its host, so links to it
     // still work. Returns what was saved, with a null fingerprint on failure.
-    Device add(const QString &fingerprint, const QString &name, const QString &address, QString *error = nullptr);
+    // An empty address keeps the one known. access: what it may do here from
+    // now on; empty leaves that as it was (nothing, for a new one).
+    Device add(const QString &fingerprint, const QString &name, const QString &address, QString *error = nullptr, const QString &access = QString());
     bool remove(const QString &fingerprint);
     void setAddress(const QString &fingerprint, const QString &address);
+    void setComputer(const QString &fingerprint, bool computer);
+    void setAccess(const QString &fingerprint, const QString &access);
 
     // This computer's certificate and key in PEM, made on first use.
     // Empty with an error when it cannot be made or saved.
@@ -64,5 +69,6 @@ Q_SIGNALS:
 
 private:
     Devices() = default;
+    bool change(const QString &fingerprint, const std::function<void(Device &)> &how);
     bool save(const QList<Device> &items, QString *error = nullptr);
 };
