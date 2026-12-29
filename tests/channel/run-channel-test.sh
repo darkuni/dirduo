@@ -6,7 +6,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 W=$(mktemp -d)
-trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$W"' EXIT
+trap 'gpgconf --kill all 2>/dev/null || true; kill $(jobs -p) 2>/dev/null || true; rm -rf "$W"' EXIT
 export HOME="$W/home" GNUPGHOME="$W/gpg" XDG_DATA_HOME="$W/home/.local/share" XDG_CONFIG_HOME="$W/home/.config" XDG_CACHE_HOME="$W/home/.cache"
 export FLATPAK_SYSTEM_DIR="$W/system" XDG_RUNTIME_DIR="$W/run"
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"; mkdir -m 700 "$GNUPGHOME"
@@ -56,12 +56,12 @@ bundle 0.9.0 "$W/old"; $F "$W/old/dirduo-$ARCH.flatpak"; [ "$(version)" = 0.9.0 
 flatpak uninstall --user -y --noninteractive $ID; $F "$W/dirduo.flatpakref"; [ "$(version)" = 1.0.2 ] || no "move an old copy over"; ok "an older copy moves over"
 
 # Someone else's build in the same place has to be refused.
-sleep 1; mv "$GNUPGHOME" "$W/gpg-real"; mkdir -m 700 "$GNUPGHOME"
+sleep 1; export GNUPGHOME="$W/gpg2"; mkdir -m 700 "$GNUPGHOME"
 gpg --batch -q --pinentry-mode loopback --passphrase '' --quick-gen-key 'Mallory' rsa3072 sign never
 publish 6.6.6
 flatpak update --user -y --noninteractive --no-deps --no-related $ID 2> "$W/err" || true
 [ "$(version)" = 1.0.2 ] || no "took a stranger's update"; ok "refuses a stranger's update: $(tail -1 "$W/err" | cut -c1-90)"
-gpgconf --kill all || true; rm -rf "$GNUPGHOME"; mv "$W/gpg-real" "$GNUPGHOME"
+gpgconf --kill all || true; export GNUPGHOME="$W/gpg"
 
 if [ $# -gt 0 ]; then
     sleep 1; publish 1.0.3
