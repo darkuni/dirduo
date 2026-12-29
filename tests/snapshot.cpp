@@ -4,6 +4,7 @@
 
 #include "core/AliasManager.h"
 #include "core/Devices.h"
+#include "core/SelfUpdate.h"
 #include "core/DriveList.h"
 #include "peer/PeerClient.h"
 #include "ui/DevicesDialog.h"
@@ -553,6 +554,20 @@ int main(int argc, char *argv[])
         shot(w, out, QStringLiteral("11-inside-zip"));
     }
 #endif
+
+    // A new version, and the line that says so.
+    {
+        const QString info = QDir::temp().filePath(QStringLiteral("dirduo-snapshot-info"));
+        QFile f(info);
+        if (f.open(QIODevice::WriteOnly))
+            f.write("[Application]\nname=com.monroeworld.DirDuo\n[Instance]\nbranch=master\napp-commit=c0\napp-path=/home/deck/x\n");
+        f.close();
+        SelfUpdate::instance()->setForTesting(info, [](const QStringList &, SelfUpdate::Done done) { done(0, QStringLiteral("new 0.4.0")); });
+        SelfUpdate::instance()->check(true);
+        shot(w, out, QStringLiteral("74-update"));
+        SelfUpdate::instance()->setForTesting(QString(), {});
+        QFile::remove(info);
+    }
 
     // The Android Devices window: the list, and the question.
     {

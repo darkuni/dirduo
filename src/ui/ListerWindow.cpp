@@ -37,6 +37,8 @@
 #include "ui/OpenWithDialog.h"
 #include "core/Apps.h"
 #include "core/Executables.h"
+#include "core/SelfUpdate.h"
+#include "ui/UpdateBar.h"
 #include "ui/DevicesDialog.h"
 #include "ui/ServerDialog.h"
 #include "core/Servers.h"
@@ -189,7 +191,15 @@ ListerWindow::ListerWindow(AppContext &app, QWidget *parent)
     m_split->setChildrenCollapsible(false);
     m_outer->addWidget(m_split);
     m_outer->setChildrenCollapsible(false);
-    setCentralWidget(m_outer);
+    auto *central = new QWidget(this);
+    auto *centralLayout = new QVBoxLayout(central);
+    centralLayout->setContentsMargins(0, 0, 0, 0);
+    centralLayout->setSpacing(0);
+    centralLayout->addWidget(m_outer, 1);
+    auto *update = new UpdateBar(central);
+    centralLayout->addWidget(update);
+    connect(update, &UpdateBar::restartRequested, this, &ListerWindow::restartForUpdate);
+    setCentralWidget(central);
 
     // The viewer pane starts hidden on the right; F3 or Set VIEWER shows it.
     m_viewer = new ViewerPane(this);
@@ -735,6 +745,7 @@ void ListerWindow::buildMenus()
     menuBar()->setCornerWidget(m_menuCorner, Qt::TopRightCorner);
     m_menuCorner->hide();
     QMenu *help = menuBar()->addMenu(QStringLiteral("&Help"));
+    connect(help->addAction(QStringLiteral("Check for Updates...")), &QAction::triggered, this, &ListerWindow::checkForUpdates);
     QAction *about = help->addAction(QStringLiteral("About DirDuo"));
     connect(about, &QAction::triggered, this, [this]() {
         QMessageBox::about(this, QStringLiteral("About DirDuo"),
@@ -743,6 +754,43 @@ void ListerWindow::buildMenus()
                                .arg(QStringLiteral(DIRDUO_VERSION), QStringLiteral(DIRDUO_BUILD_ID).toHtmlEscaped(),
                                     Paths::configDir().toHtmlEscaped()));
     });
+}
+
+void ListerWindow::checkForUpdates()
+{
+    SelfUpdate *u = SelfUpdate::instance();
+    // A new version shows its line at the bottom; anything else needs saying.
+    auto *once = new QObject(this);
+    connect(u, &SelfUpdate::changed, once, [this, once, u]() {
+        if (u->state() == SelfUpdate::State::Checking)
+            return;
+        once->deleteLater();
+        if (u->state() == SelfUpdate::State::Idle || (u->state() == SelfUpdate::State::Ready && !u->note().isEmpty())) {
+            auto *box = new QMessageBox(QMessageBox::Information, QStringLiteral("Check for Updates"), u->note(), QMessageBox::Ok, this);
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->setTextInteractionFlags(Qt::TextBrowserInteraction);
+            box->open();
+        }
+    });
+    const SelfUpdate::State before = u->state();
+    u->check(true);
+    if (before == SelfUpdate::State::Checking || before == SelfUpdate::State::Installing || before == SelfUpdate::State::Restart)
+        once->deleteLater(); // it is on that already
+}
+
+void ListerWindow::restartForUpdate()
+{
+    if (m_app.jobs().hasActiveJobs()) {
+        QMessageBox::information(this, QStringLiteral("Restart DirDuo"),
+                                 QStringLiteral("File operations are still running. Restart when they are done, or just open DirDuo again later."));
+        return;
+    }
+    QString error;
+    if (!SelfUpdate::instance()->startAgain(&error)) {
+        QMessageBox::warning(this, QStringLiteral("Restart DirDuo"), error);
+        return;
+    }
+    m_app.quitAll();
 }
 
 void ListerWindow::buildToolbar()

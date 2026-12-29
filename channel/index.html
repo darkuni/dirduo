@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install DirDuo</title>
+<link rel="icon" href="icon.svg">
+<style>
+:root{color-scheme:light dark;--bg:#f4f6fa;--fg:#1b2430;--dim:#566273;--box:#fff;--line:#d5dce6;--go:#1f6fd1}
+@media(prefers-color-scheme:dark){:root{--bg:#121820;--fg:#e6ebf2;--dim:#a3afbf;--box:#1b2430;--line:#334052;--go:#2f7de0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 system-ui,sans-serif}
+main{max-width:42rem;margin:0 auto;padding:3rem 1.25rem}
+header{display:flex;gap:1rem;align-items:center}
+h1{font-size:1.7rem;margin:0}h2{font-size:1.1rem;margin:2.2rem 0 .5rem}
+p{margin:.5rem 0}.dim{color:var(--dim)}
+pre{background:var(--box);border:1px solid var(--line);border-radius:8px;padding:1rem;overflow-x:auto;font-size:.88rem;user-select:all}
+.go{display:inline-block;background:var(--go);color:#fff;text-decoration:none;font-weight:600;padding:.7rem 1.2rem;border-radius:8px;margin:.8rem 0}
+a{color:var(--go)}code{overflow-wrap:anywhere}
+</style>
+<main>
+<header><img src="icon.svg" width="64" height="64" alt=""><div><h1>DirDuo</h1><p class="dim" style="margin:0">Dual pane file manager for Steam Deck, Steam Frame and Linux</p></div></header>
+<h2>Install it once, get every update</h2>
+<p>In Desktop Mode, open this with Discover:</p>
+<a class="go" href="dirduo.flatpakref">Install DirDuo</a>
+<p>Or paste this into Konsole:</p>
+<pre>flatpak install --user @URL@/dirduo.flatpakref</pre>
+<h2>You already have DirDuo from a downloaded file?</h2>
+<p>Swap it for this one, once. Your settings stay.</p>
+<pre>flatpak uninstall --user -y com.monroeworld.DirDuo; flatpak install --user -y @URL@/dirduo.flatpakref</pre>
+<h2>After that</h2>
+<p>New versions show up in Discover with your other updates, and in DirDuo itself. Nothing installs until you say so there.</p>
+<p><a href="https://github.com/darkuni/dirduo/releases">What's new</a> · <a href="https://github.com/darkuni/dirduo">Source and help</a></p>
+<p class="dim">Everything here is signed. Flatpak checks it against key <code>@KEY@</code>.</p>
+</main>
+</html>

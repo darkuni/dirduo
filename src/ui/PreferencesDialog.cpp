@@ -1,6 +1,7 @@
 #include "ui/PreferencesDialog.h"
 #include "ui/ThumbMakers.h"
 #include <QLocale>
+#include "core/SelfUpdate.h"
 #include "core/FileIndex.h"
 #include <QDialog>
 #include "core/ContextMenus.h"
@@ -313,6 +314,11 @@ QWidget *PreferencesDialog::buildGeneral()
         m_terminal->setEditText(v.terminal);
     tl->addRow(QStringLiteral("Open Konsole Here uses:"), m_terminal);
     layout->addWidget(term);
+    auto *updates = new QGroupBox(QStringLiteral("Updates"), page);
+    auto *ul = new QVBoxLayout(updates);
+    box(QStringLiteral("updates"), QStringLiteral("Look for a new version once a day (it installs only when you say so)"), v.lookForUpdates, ul, updates);
+    layout->addWidget(updates);
+    updates->setVisible(SelfUpdate::instance()->possible());
     layout->addStretch(1);
     return page;
 }
@@ -1836,6 +1842,7 @@ bool PreferencesDialog::apply(QString *error)
     v.junkHidden = m_general.value(QStringLiteral("junk"))->isChecked();
     v.treeLines = m_general.value(QStringLiteral("treelines"))->isChecked();
     v.treePath = m_general.value(QStringLiteral("treepath"))->isChecked();
+    v.lookForUpdates = m_general.value(QStringLiteral("updates"))->isChecked();
     v.notifyJobs = m_general.value(QStringLiteral("notify"))->isChecked();
     v.notifyAfter = m_notifyAfter->value();
     v.scripts = m_scripts->currentIndex();

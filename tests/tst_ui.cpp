@@ -1,3 +1,5 @@
+#include "core/SelfUpdate.h"
+#include "ui/UpdateBar.h"
 #include "core/Devices.h"
 #include "ui/DevicesDialog.h"
 #include "core/AliasManager.h"
@@ -3592,6 +3594,34 @@ dirduo.on("folderOpened", e => { opened.push(e.path); dirduo.save("last", e.path
         QCOMPARE(edit.userEdit()->text(), QStringLiteral("deck"));
         QCOMPARE(edit.server(), (Server{QStringLiteral("NAS"), QStringLiteral("sftp://deck@nas:2222/media")}));
         Servers::instance()->setItems({});
+    }
+
+    void updateLine()
+    {
+        QTemporaryDir updateDir;
+        const QString info = updateDir.filePath(QStringLiteral("info"));
+        {
+            QFile f(info);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[Application]\nname=com.monroeworld.DirDuo\n[Instance]\ninstance-id=42\nbranch=master\napp-commit=c0\n"
+                    "app-path=/home/deck/.local/share/flatpak/app/x/files\n");
+        }
+        QString says = QStringLiteral("new 9.9.9");
+        auto *u = SelfUpdate::instance();
+        u->setForTesting(info, [&says](const QStringList &, SelfUpdate::Done done) { done(0, says); });
+        auto *bar = w->findChild<UpdateBar *>();
+        QVERIFY(bar && bar->isHidden());
+        u->check(false);
+        QVERIFY(!bar->isHidden());
+        QVERIFY(bar->label()->text().contains(QStringLiteral("9.9.9")));
+        bar->laterButton()->click();
+        QVERIFY(bar->isHidden());
+        u->check(true);
+        QVERIFY(!bar->isHidden());
+        bar->mainButton()->click();
+        QCOMPARE(bar->mainButton()->text(), QStringLiteral("Restart Now"));
+        u->setForTesting(QStringLiteral("/nowhere"), {});
+        QVERIFY(bar->isHidden());
     }
 
     void pairedDevices()

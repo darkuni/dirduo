@@ -99,6 +99,7 @@ add_library(dirduo_core STATIC
     src/core/Attributes.cpp
     src/core/HostRun.cpp
     src/core/Executables.cpp
+    src/core/SelfUpdate.cpp
     src/core/Servers.cpp
     src/core/ScriptRunner.cpp
     src/core/Apps.cpp
@@ -212,6 +213,7 @@ add_library(dirduo_ui STATIC
     src/ui/Glyphs.cpp
     src/ui/ServerDialog.cpp
     src/ui/DevicesDialog.cpp
+    src/ui/UpdateBar.cpp
     src/ui/OpenWithDialog.cpp
     src/ui/ViewerWindow.cpp
     src/ui/KeysPage.cpp
@@ -303,7 +305,7 @@ endif()
 if(DIRDUO_BUILD_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t aliases commandparser fileops trash jobmanager commandengine drives location listing condition rename foldersync find imageconvert metadata thumbnails history selectrules archive attributes apps filetags checksum statusformat scripting fileindex executables devices)
+    foreach(t aliases commandparser fileops trash jobmanager commandengine drives location listing condition rename foldersync find imageconvert metadata thumbnails history selectrules archive attributes apps filetags checksum statusformat scripting fileindex executables devices selfupdate)
         add_executable(tst_${t} tests/tst_${t}.cpp)
         target_link_libraries(tst_${t} PRIVATE dirduo_core Qt6::Test)
         add_test(NAME ${t} COMMAND tst_${t})

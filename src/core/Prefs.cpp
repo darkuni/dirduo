@@ -25,6 +25,7 @@ void Prefs::reload()
     v.statusSelection = s.value(QStringLiteral("statusSelection"), true).toBool();
     v.statusFree = s.value(QStringLiteral("statusFree"), true).toBool();
     v.askOnError = s.value(QStringLiteral("askOnError"), true).toBool();
+    v.lookForUpdates = s.value(QStringLiteral("lookForUpdates"), true).toBool();
     v.junkHidden = s.value(QStringLiteral("junkHidden"), true).toBool();
     v.treeLines = s.value(QStringLiteral("treeLines"), true).toBool();
     v.treePath = s.value(QStringLiteral("treePath"), true).toBool();
@@ -89,6 +90,7 @@ void Prefs::setValues(const Values &v)
     s.setValue(QStringLiteral("statusSelection"), v.statusSelection);
     s.setValue(QStringLiteral("statusFree"), v.statusFree);
     s.setValue(QStringLiteral("askOnError"), v.askOnError);
+    s.setValue(QStringLiteral("lookForUpdates"), v.lookForUpdates);
     s.setValue(QStringLiteral("junkHidden"), v.junkHidden);
     s.setValue(QStringLiteral("treeLines"), v.treeLines);
     s.setValue(QStringLiteral("treePath"), v.treePath);

@@ -3,16 +3,40 @@ name: Build
 on:
   push:
     branches: [main, paired-devices]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 jobs:
+  # The key script a publisher runs once on Windows, tried with a throwaway key
+  # that the update channel test below then signs with.
+  update-key:
+    name: Update key (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a key with the PowerShell that comes with Windows
+        shell: powershell
+        run: ./scripts/make-update-key.ps1 -NoGitHub -Folder "$env:RUNNER_TEMP\key"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: throwaway-update-key
+          path: ${{ runner.temp }}/key/dirduo-update-key.gpg
+          retention-days: 1
+
   # Unit tests against the oldest Qt we support (Ubuntu 24.04 ships Qt 6.4).
   test:
     name: Tests (Qt from Ubuntu 24.04)
+    needs: update-key
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: A release's tag and DirDuo agree about the version
+        if: github.ref_type == 'tag'
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          grep -q "project(dirduo VERSION ${v%%-*} " CMakeLists.txt && grep -m1 "<release version=" data/com.monroeworld.DirDuo.metainfo.xml | grep -q "\"$v\"" \
+            || { echo "::error::CMakeLists.txt or the metainfo file says another version than $v"; exit 1; }
       - name: Install Qt
         run: |
           sudo apt-get update
@@ -34,6 +58,16 @@ jobs:
             grep -E "^(PASS|FAIL|QFATAL|QWARN|QDEBUG)" ctest.log | grep -v propagateSizeHints | tail -n 8 | while IFS= read -r line; do echo "::error title=last output::$line"; done
           fi
           exit $status
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: throwaway-update-key
+          path: key
+      - name: Update channel, with the real Flatpak
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends flatpak ostree gnupg
+          gpg --show-keys --with-fingerprint key/dirduo-update-key.gpg
+          CHANNEL_KEY="$PWD/key/dirduo-update-key.gpg" tests/channel/run-channel-test.sh build
 
   # KIO build: servers and archives, tested against a live FTP server and SSH
   # server started inside the job.
