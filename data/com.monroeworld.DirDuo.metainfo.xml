@@ -85,6 +85,15 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-29" type="development">
+      <description>
+        <p>DirDuo opens your phone, and updates itself.</p>
+        <ul>
+          <li>Files of phones and tablets running DirDuo for Android, over your own network, paired with six digits and no account</li>
+          <li>New versions through Discover or right in DirDuo, installed when you say so</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-11-15" type="development">
       <description>
         <p>First test release, for the Steam Deck, Steam Frame and Linux desktops.</p>

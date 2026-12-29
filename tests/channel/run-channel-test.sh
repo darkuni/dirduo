@@ -29,7 +29,7 @@ bundle() { # version, folder
 publish() { bundle "$1" "$W/in"; sh "$HERE/scripts/make-update-channel.sh" "$W/in" "$W/next" "$URL" "$W/out" >/dev/null; rm -rf "$W/site"; mv "$W/next" "$W/site"; }
 version() { cat "$XDG_DATA_HOME/flatpak/app/$ID/current/active/files/bin/dirduo" 2>/dev/null | sed -n 's/^echo //p'; }
 # An empty stand-in for the KDE runtime, so that updating finds what the app needs.
-mkdir -p "$W/rt/usr"; printf '[Runtime]\nname=org.kde.Platform\nruntime=org.kde.Platform/%s/6.10\nsdk=org.kde.Sdk/%s/6.10\n' "$ARCH" "$ARCH" > "$W/rt/metadata"
+mkdir -p "$W/rt/usr" "$W/rt/files"; printf '[Runtime]\nname=org.kde.Platform\nruntime=org.kde.Platform/%s/6.10\nsdk=org.kde.Sdk/%s/6.10\n' "$ARCH" "$ARCH" > "$W/rt/metadata"
 flatpak build-export "$W/rtrepo" "$W/rt" 6.10 >/dev/null
 flatpak remote-add --user --no-gpg-verify stand-in "$W/rtrepo"
 flatpak install --user -y --noninteractive --no-related stand-in org.kde.Platform//6.10

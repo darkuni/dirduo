@@ -379,20 +379,29 @@ ctest --test-dir build
 ./build/dirduo
 ```
 
-### Install a release
+### Install DirDuo
 
-Download from [Releases](https://github.com/darkuni/dirduo/releases/latest):
-
-- `dirduo-x86_64.flatpak`: Steam Deck, Linux PCs
-- `dirduo-aarch64.flatpak`: Steam Frame, ARM Linux
-
-In Desktop Mode open Konsole in the download folder and run (use the aarch64 file on a Frame):
+In Desktop Mode, open [the install page](https://darkuni.github.io/dirduo) and press **Install DirDuo**, or paste this into Konsole:
 
 ```sh
-flatpak install --user dirduo-x86_64.flatpak
+flatpak install --user https://darkuni.github.io/dirduo/dirduo.flatpakref
 ```
 
-It fetches the KDE runtime from Flathub the first time (a few hundred MB). DirDuo then shows up in the application menu, and runs as `flatpak run com.monroeworld.DirDuo`. Installing a newer one the same way updates it.
+It fetches the KDE runtime from Flathub the first time (a few hundred MB). DirDuo then shows up in the application menu, and runs as `flatpak run com.monroeworld.DirDuo`. The same address serves the Steam Deck and PCs (x86_64) and the Steam Frame (aarch64).
+
+**Updates** show up in Discover, and as a line at the bottom of DirDuo's window; nothing installs until you say so. DirDuo looks once a day (Preferences > General turns that off), and Help > Check for Updates... looks right away. Flatpak checks every update against DirDuo's signing key.
+
+**From a file.** The [releases](https://github.com/darkuni/dirduo/releases) have `dirduo-x86_64.flatpak` and `dirduo-aarch64.flatpak` too: `flatpak install --user dirduo-x86_64.flatpak`. From 0.3.0 on, those get updates as well.
+
+**Coming from 0.2.0 or a test build?** Those have no updates. Swap yours once; settings stay:
+
+```sh
+flatpak uninstall --user -y com.monroeworld.DirDuo; flatpak install --user -y https://darkuni.github.io/dirduo/dirduo.flatpakref
+```
+
+### Publishing a release
+
+Set the version in `CMakeLists.txt` and at the top of the releases in `data/com.monroeworld.DirDuo.metainfo.xml`, then publish a GitHub release with that tag (`v0.3.0`). The build puts the Flatpaks on the release page and into the update channel on GitHub Pages (`.github/workflows/channel.yml`). Once per project, `scripts/make-update-key.ps1` makes the signing key on Windows and walks through the two GitHub settings it needs. `tests/channel/run-channel-test.sh` plays the channel through with the real Flatpak.
 
 ### Flatpak on the Deck
 
