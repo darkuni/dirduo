@@ -3,6 +3,11 @@
 //   QT_QPA_PLATFORM=offscreen ./dirduo_snapshot out-dir
 
 #include "core/AliasManager.h"
+#include "core/Devices.h"
+#include "core/SelfUpdate.h"
+#include "core/DriveList.h"
+#include "peer/PeerClient.h"
+#include "ui/DevicesDialog.h"
 #include "core/Collections.h"
 #include "core/JobManager.h"
 #include "core/Location.h"
@@ -52,6 +57,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPainter>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -546,6 +552,64 @@ int main(int argc, char *argv[])
         w->display(0)->currentTab()->navigate(Location::join(w->display(0)->currentTab()->path(), QStringLiteral("c64")));
         QTest::qWait(1500);
         shot(w, out, QStringLiteral("11-inside-zip"));
+    }
+#endif
+
+    // A new version, and the line that says so.
+    {
+        const QString info = QDir::temp().filePath(QStringLiteral("dirduo-snapshot-info"));
+        QFile f(info);
+        if (f.open(QIODevice::WriteOnly))
+            f.write("[Application]\nname=com.monroeworld.DirDuo\n[Instance]\nbranch=master\napp-commit=c0\napp-path=/home/deck/x\n");
+        f.close();
+        SelfUpdate::instance()->setForTesting(info, [](const QStringList &, SelfUpdate::Done done) { done(0, QStringLiteral("new 0.4.0")); });
+        SelfUpdate::instance()->check(true);
+        shot(w, out, QStringLiteral("74-update"));
+        SelfUpdate::instance()->setForTesting(QString(), {});
+        QFile::remove(info);
+    }
+
+    // The Android Devices window: the list, and the question.
+    {
+        Device d = Devices::instance()->add(QString(64, QLatin1Char('a')), QStringLiteral("Pixel 7"), QStringLiteral("192.168.1.20:8687"));
+        DevicesDialog dlg(w);
+        dlg.show();
+        dlg.setFoundForTesting({Peer::Found{d.fingerprint, d.name, d.address},
+                                Peer::Found{QString(64, QLatin1Char('b')), QStringLiteral("Galaxy Tab S9"), QStringLiteral("192.168.1.31:8687")}});
+        dlg.list()->setCurrentRow(1);
+        shot(&dlg, out, QStringLiteral("72-android-devices"));
+        dlg.showCodeForTesting(QStringLiteral("Galaxy Tab S9"), QStringLiteral("402918"));
+        shot(&dlg, out, QStringLiteral("73-pairing"));
+        Devices::instance()->remove(d.fingerprint);
+    }
+
+#ifdef DIRDUO_HAVE_KIO
+    // A paired phone, when run through tests/remote/run-remote-tests.sh with
+    // DIRDUO_ANDROID set.
+    const QString phone = qEnvironmentVariable("DIRDUO_TEST_DEVICE");
+    if (!phone.isEmpty()) {
+        const QString store = qEnvironmentVariable("DIRDUO_TEST_DEVICE_DIR");
+        Paths::setConfigDirOverride(qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/dirduo"));
+        for (const char *d : {"Android", "DCIM/Camera", "Documents", "Download", "Movies", "Music", "Pictures/Screenshots"})
+            QDir().mkpath(store + QLatin1Char('/') + QString::fromLatin1(d));
+        writeFile(store + QStringLiteral("/Download/Deluxe Galaga.adf"), 901120);
+        writeFile(store + QStringLiteral("/DCIM/Camera/PXL_20261224_181502.jpg"), 3400000);
+        writeFile(store + QStringLiteral("/DCIM/Camera/PXL_20261224_181530.jpg"), 2900000);
+        writeFile(store + QStringLiteral("/DCIM/Camera/PXL_20261225_090311.mp4"), 18000000);
+        writeFile(store + QStringLiteral("/packing list.txt"), 900);
+        Device d;
+        bool paired = false;
+        Peer::pair(phone, [](const QString &, const QString &, Peer::Connection &) { return true; }, &d, &paired);
+        w->runCommand(QStringLiteral("Set THEME=\"DirDuo Dark\"\nSet DUAL=vertical\nSet TREE=shared"));
+        w->drivesBar()->setDrivesForTesting(drives + DriveList::devices());
+        w->display(1)->currentTab()->navigate(root + QStringLiteral("/Music"));
+        w->display(0)->currentTab()->navigate(d.url() + QStringLiteral("Internal%20storage"));
+        QTest::qWait(4000);
+        shot(w, out, QStringLiteral("70-phone"));
+        w->display(0)->currentTab()->navigate(d.url() + QStringLiteral("Internal%20storage/DCIM/Camera"));
+        QTest::qWait(2500);
+        shot(w, out, QStringLiteral("71-phone-camera"));
+        w->runCommand(QStringLiteral("Set TREE=off\nSet THEME=\"DirDuo Light\""));
     }
 #endif
 

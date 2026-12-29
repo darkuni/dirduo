@@ -1,3 +1,7 @@
+#include "core/SelfUpdate.h"
+#include "ui/UpdateBar.h"
+#include "core/Devices.h"
+#include "ui/DevicesDialog.h"
 #include "core/AliasManager.h"
 #include "core/Archive.h"
 #include "core/JobManager.h"
@@ -108,6 +112,7 @@
 #include <QLineEdit>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QLabel>
 #include <QTest>
 #include <QWheelEvent>
 #include <QSignalSpy>
@@ -3589,6 +3594,105 @@ dirduo.on("folderOpened", e => { opened.push(e.path); dirduo.save("last", e.path
         QCOMPARE(edit.userEdit()->text(), QStringLiteral("deck"));
         QCOMPARE(edit.server(), (Server{QStringLiteral("NAS"), QStringLiteral("sftp://deck@nas:2222/media")}));
         Servers::instance()->setItems({});
+    }
+
+    void updateLine()
+    {
+        QTemporaryDir updateDir;
+        const QString info = updateDir.filePath(QStringLiteral("info"));
+        {
+            QFile f(info);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[Application]\nname=com.monroeworld.DirDuo\n[Instance]\ninstance-id=42\nbranch=master\napp-commit=c0\n"
+                    "app-path=/home/deck/.local/share/flatpak/app/x/files\n");
+        }
+        QString says = QStringLiteral("new 9.9.9");
+        auto *u = SelfUpdate::instance();
+        u->setForTesting(info, [&says](const QStringList &, SelfUpdate::Done done) { done(0, says); });
+        auto *bar = w->findChild<UpdateBar *>();
+        QVERIFY(bar && bar->isHidden());
+        u->check(false);
+        QVERIFY(!bar->isHidden());
+        QVERIFY(bar->label()->text().contains(QStringLiteral("9.9.9")));
+        bar->laterButton()->click();
+        QVERIFY(bar->isHidden());
+        u->check(true);
+        QVERIFY(!bar->isHidden());
+        bar->mainButton()->click();
+        QCOMPARE(bar->mainButton()->text(), QStringLiteral("Restart Now"));
+        u->setForTesting(QStringLiteral("/nowhere"), {});
+        QVERIFY(bar->isHidden());
+    }
+
+    void pairedDevices()
+    {
+        auto *ds = Devices::instance();
+        const QString fp(64, QLatin1Char('a'));
+        QVERIFY(!ds->add(fp, QStringLiteral("Pixel 7"), QStringLiteral("127.0.0.1:1")).fingerprint.isEmpty());
+        // On the drives bar at once, and in the shared Network menu.
+        auto *bar = w->findChild<DrivesBar *>();
+        QVERIFY(std::any_of(bar->drives().cbegin(), bar->drives().cend(), [](const DriveEntry &d) {
+            return d.kind == DriveEntry::Kind::Device && d.name == QStringLiteral("Pixel 7") && d.path == QStringLiteral("dirduo://pixel-7/");
+        }));
+        QMenu menu;
+        w->fillDynamicMenu(&menu, QStringLiteral("servers"));
+        QStringList texts;
+        for (QAction *a : menu.actions())
+            texts << a->text();
+        QVERIFY(texts.contains(QStringLiteral("Pixel 7")));
+        QVERIFY(texts.contains(QStringLiteral("Android Devices...")));
+
+        // The window: what is paired opens, what is not gets paired.
+        DevicesDialog dlg;
+        dlg.setFoundForTesting({Peer::Found{QString(64, QLatin1Char('b')), QStringLiteral("Galaxy Tab"), QStringLiteral("127.0.0.1:1")}});
+        QCOMPARE(dlg.list()->count(), 2);
+        dlg.list()->setCurrentRow(0);
+        QCOMPARE(dlg.mainButton()->text(), QStringLiteral("&Open"));
+        QVERIFY(dlg.forgetButton()->isEnabled());
+        dlg.list()->setCurrentRow(1);
+        QCOMPARE(dlg.mainButton()->text(), QStringLiteral("&Pair..."));
+        QVERIFY(!dlg.forgetButton()->isEnabled());
+        dlg.mainButton()->click(); // nobody answers there
+        QTRY_VERIFY(dlg.statusLabel()->text().contains(QStringLiteral("No answer")));
+        QVERIFY(dlg.mainButton()->isEnabled());
+        QSignalSpy open(&dlg, &DevicesDialog::openRequested);
+        dlg.list()->setCurrentRow(0);
+        dlg.mainButton()->click();
+        QCOMPARE(open.value(0).value(0).toString(), QStringLiteral("dirduo://pixel-7/"));
+
+        // The commands.
+        QVERIFY(w->runCommand(QStringLiteral("Device FORGET=\"pixel 7\"")));
+        QVERIFY(ds->items().isEmpty());
+        QVERIFY(std::none_of(bar->drives().cbegin(), bar->drives().cend(), [](const DriveEntry &d) { return d.kind == DriveEntry::Kind::Device; }));
+    }
+
+    void pairingInTheWindow()
+    {
+        const QString address = qEnvironmentVariable("DIRDUO_TEST_DEVICE");
+        if (address.isEmpty())
+            QSKIP("No stand-in phone; run tests/remote/run-remote-tests.sh");
+        DevicesDialog dlg;
+        dlg.setFoundForTesting({});
+        dlg.pairWith(address, QStringLiteral("phone"));
+        QTRY_VERIFY(dlg.showsCode());
+        dlg.noButton()->click();
+        QTRY_VERIFY(dlg.statusLabel()->text().contains(QStringLiteral("said no")));
+        QVERIFY(Devices::instance()->items().isEmpty());
+        QSignalSpy paired(&dlg, &DevicesDialog::paired);
+        dlg.pairWith(address, QStringLiteral("phone"));
+        QTRY_VERIFY(dlg.showsCode());
+        QVERIFY(dlg.codeLabel()->text().size() == 7);
+        dlg.yesButton()->click();
+        QTRY_COMPARE(paired.size(), 1);
+        QVERIFY(!dlg.showsCode());
+        QCOMPARE(dlg.list()->count(), 1);
+        QCOMPARE(dlg.mainButton()->text(), QStringLiteral("&Open"));
+        // Closing the window in the middle of one is fine too.
+        auto brief = std::make_unique<DevicesDialog>();
+        brief->pairWith(address, QStringLiteral("phone"));
+        QTRY_VERIFY(brief->showsCode());
+        brief.reset();
+        QTest::qWait(500);
     }
 
     void scriptButtonsShowFailures()

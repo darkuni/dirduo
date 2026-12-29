@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(dirduo VERSION 0.2.0 LANGUAGES CXX)
+project(dirduo VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -57,9 +57,28 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
 endif()
 
+# Paired Android devices: the list, this computer's key, and the encrypted
+# client. Apart from the rest because the KIO worker (a plugin and a process
+# of its own) needs just this.
+find_package(OpenSSL 3.0 QUIET)
+add_library(dirduo_peer STATIC
+    src/core/Paths.cpp
+    src/core/Devices.cpp
+    src/peer/PeerClient.cpp
+    src/peer/PeerDiscovery.cpp
+)
+set_target_properties(dirduo_peer PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(dirduo_peer PUBLIC src)
+target_link_libraries(dirduo_peer PUBLIC Qt6::Core Qt6::Network)
+if(OPENSSL_FOUND)
+    target_link_libraries(dirduo_peer PRIVATE OpenSSL::Crypto)
+    target_compile_definitions(dirduo_peer PRIVATE DIRDUO_HAVE_OPENSSL)
+else()
+    message(WARNING "OpenSSL 3 not found: no pairing with Android devices")
+endif()
+
 # Core: no widgets. Everything that runs without a window lives here.
 add_library(dirduo_core STATIC
-    src/core/Paths.cpp
     src/core/AliasManager.cpp
     src/core/FileItem.cpp
     src/core/DirLister.cpp
@@ -80,6 +99,7 @@ add_library(dirduo_core STATIC
     src/core/Attributes.cpp
     src/core/HostRun.cpp
     src/core/Executables.cpp
+    src/core/SelfUpdate.cpp
     src/core/Servers.cpp
     src/core/ScriptRunner.cpp
     src/core/Apps.cpp
@@ -109,7 +129,7 @@ add_library(dirduo_core STATIC
     src/core/RemoteBackend.h
 )
 target_include_directories(dirduo_core PUBLIC src)
-target_link_libraries(dirduo_core PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Qml)
+target_link_libraries(dirduo_core PUBLIC dirduo_peer Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Qml)
 find_package(ZLIB QUIET)
 if(ZLIB_FOUND)
     target_link_libraries(dirduo_core PRIVATE ZLIB::ZLIB)
@@ -192,6 +212,8 @@ add_library(dirduo_ui STATIC
     src/ui/PropertiesDialog.cpp
     src/ui/Glyphs.cpp
     src/ui/ServerDialog.cpp
+    src/ui/DevicesDialog.cpp
+    src/ui/UpdateBar.cpp
     src/ui/OpenWithDialog.cpp
     src/ui/ViewerWindow.cpp
     src/ui/KeysPage.cpp
@@ -258,6 +280,12 @@ if(DIRDUO_WITH_KIO)
     target_link_libraries(dirduo_kio PUBLIC dirduo_core Qt6::Widgets KF6::KIOCore KF6::KIOGui KF6::KIOWidgets KF6::CoreAddons)
     target_compile_definitions(dirduo_kio PUBLIC DIRDUO_HAVE_KIO)
     target_link_libraries(dirduo_ui PUBLIC dirduo_kio)
+
+    # dirduo://, the paired Android devices, as a KIO worker. KIO finds it in
+    # kf6/kio on the Qt plugin path.
+    add_library(kio_dirduo MODULE src/kio/DeviceWorker.cpp)
+    target_link_libraries(kio_dirduo PRIVATE dirduo_peer KF6::KIOCore)
+    set_target_properties(kio_dirduo PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins/kf6/kio)
 endif()
 
 add_executable(dirduo src/main.cpp)
@@ -265,6 +293,10 @@ target_link_libraries(dirduo PRIVATE dirduo_ui)
 
 include(GNUInstallDirs)
 install(TARGETS dirduo RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(DIRDUO_WITH_KIO)
+    set(DIRDUO_QT_PLUGIN_DIR "${CMAKE_INSTALL_LIBDIR}/plugins" CACHE STRING "Where Qt looks for plugins")
+    install(TARGETS kio_dirduo LIBRARY DESTINATION ${DIRDUO_QT_PLUGIN_DIR}/kf6/kio)
+endif()
 install(FILES data/${DIRDUO_APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/${DIRDUO_APP_ID}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES data/${DIRDUO_APP_ID}.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
@@ -273,7 +305,7 @@ endif()
 if(DIRDUO_BUILD_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t aliases commandparser fileops trash jobmanager commandengine drives location listing condition rename foldersync find imageconvert metadata thumbnails history selectrules archive attributes apps filetags checksum statusformat scripting fileindex executables)
+    foreach(t aliases commandparser fileops trash jobmanager commandengine drives location listing condition rename foldersync find imageconvert metadata thumbnails history selectrules archive attributes apps filetags checksum statusformat scripting fileindex executables devices selfupdate)
         add_executable(tst_${t} tests/tst_${t}.cpp)
         target_link_libraries(tst_${t} PRIVATE dirduo_core Qt6::Test)
         add_test(NAME ${t} COMMAND tst_${t})
@@ -301,6 +333,7 @@ if(DIRDUO_BUILD_TESTS)
             # Needs live servers: tests/remote/run-remote-tests.sh starts them.
             add_executable(tst_remote tests/tst_remote.cpp)
             target_link_libraries(tst_remote PRIVATE dirduo_kio Qt6::Test)
+            add_dependencies(tst_remote kio_dirduo)
         endif()
 
         add_executable(tst_ui tests/tst_ui.cpp)

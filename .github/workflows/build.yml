@@ -2,21 +2,45 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, paired-devices]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 jobs:
+  # The key script a publisher runs once on Windows, tried with a throwaway key
+  # that the update channel test below then signs with.
+  update-key:
+    name: Update key (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a key with the PowerShell that comes with Windows
+        shell: powershell
+        run: ./scripts/make-update-key.ps1 -NoGitHub -Folder "$env:RUNNER_TEMP\key"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: throwaway-update-key
+          path: ${{ runner.temp }}/key/dirduo-update-key.gpg
+          retention-days: 1
+
   # Unit tests against the oldest Qt we support (Ubuntu 24.04 ships Qt 6.4).
   test:
     name: Tests (Qt from Ubuntu 24.04)
+    needs: update-key
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: A release's tag and DirDuo agree about the version
+        if: github.ref_type == 'tag'
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          grep -q "project(dirduo VERSION ${v%%-*} " CMakeLists.txt && grep -m1 "<release version=" data/com.monroeworld.DirDuo.metainfo.xml | grep -q "\"$v\"" \
+            || { echo "::error::CMakeLists.txt or the metainfo file says another version than $v"; exit 1; }
       - name: Install Qt
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qt6-base-dev qt6-base-dev-tools libgl-dev ninja-build pkgconf libtag1-dev libexiv2-dev qt6-multimedia-dev qt6-declarative-dev libpoppler-qt6-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qt6-base-dev qt6-base-dev-tools libgl-dev ninja-build pkgconf libtag1-dev libexiv2-dev qt6-multimedia-dev qt6-declarative-dev libpoppler-qt6-dev libssl-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - name: Configure
         run: cmake -S . -B build -G Ninja
       - name: Build
@@ -35,6 +59,16 @@ jobs:
           fi
           exit $status
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: throwaway-update-key
+          path: key
+      - name: Update channel, with the real Flatpak
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends flatpak ostree gnupg
+          gpg --show-keys --with-fingerprint key/dirduo-update-key.gpg
+          CHANNEL_KEY="$PWD/key/dirduo-update-key.gpg" tests/channel/run-channel-test.sh build
+
   # KIO build: servers and archives, tested against a live FTP server and SSH
   # server started inside the job.
   test-kio:
@@ -50,6 +84,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkgconf qt6-base-dev qt6-base-dev-tools \
             libkf6kio-dev extra-cmake-modules kio-extras kio6 libtag-dev libexiv2-dev qt6-multimedia-dev qt6-declarative-dev libpoppler-qt6-dev \
+            libssl-dev openjdk-21-jre-headless curl unzip \
             python3 python3-pyftpdlib openssh-server openssh-client dbus dbus-daemon
       - name: Configure
         run: cmake -S . -B build -G Ninja
@@ -66,8 +101,24 @@ jobs:
             grep -E "^FAIL!|Loc: \[|Actual|Expected|tests failed|\*\*\*|\(Failed\)|Timeout|Exception|SegFault|Subprocess|QFATAL|Received a fatal" ctest.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
           fi
           exit $status
-      - name: Remote tests (FTP, SFTP, archives)
-        run: timeout 300 tests/remote/run-remote-tests.sh build
+      # The phone's side of dirduo://, from the Android app itself.
+      - uses: actions/checkout@v4
+        with:
+          repository: darkuni/dirduo-android
+          ref: 0ae89c7b517958a293835a3a40a692ea2cbb15b2
+          path: android
+      - name: Kotlin compiler
+        run: |
+          curl -fsSL -o /tmp/k.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip
+          unzip -q /tmp/k.zip -d /opt
+      - name: Remote tests (FTP, SFTP, archives, paired devices)
+        env:
+          DIRDUO_ANDROID: android
+          KOTLINC: /opt/kotlinc/bin/kotlinc
+        run: |
+          timeout 500 tests/remote/run-remote-tests.sh build
+          DIRDUO_REMOTE_PROGRAM=tst_devices timeout 300 tests/remote/run-remote-tests.sh build
+          DIRDUO_REMOTE_PROGRAM=tst_ui timeout 300 tests/remote/run-remote-tests.sh build pairedDevices pairingInTheWindow
 
   # One Flatpak per architecture: x86_64 for the Steam Deck, aarch64 for the
   # Steam Frame. Both build natively on GitHub's own runners.

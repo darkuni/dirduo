@@ -7,6 +7,10 @@
 # Set DIRDUO_REMOTE_PROGRAM to run another program from the build directory
 # against the same servers (dirduo_snapshot for screenshots).
 #
+# With DIRDUO_ANDROID pointing at a checkout of darkuni/dirduo-android, a
+# stand-in phone running that app's real sharing code is started too, for the
+# dirduo:// tests (needs java and kotlinc; KOTLINC= says where).
+#
 # Needs: python3-pyftpdlib, openssh-server, dbus (dbus-run-session), and a
 # DirDuo build with KIO. Run as a user that may start sshd (root in CI).
 set -euo pipefail
@@ -14,6 +18,7 @@ BUILD=${1:-build}
 WORK=$(mktemp -d)
 cleanup() {
     [ -n "${FTP_PID:-}" ] && kill "$FTP_PID" 2>/dev/null || true
+    [ -n "${PHONE_PID:-}" ] && kill "$PHONE_PID" 2>/dev/null || true
     [ -n "${SSH_PID:-}" ] && kill "$SSH_PID" 2>/dev/null || true
     rm -rf "$WORK"
 }
@@ -72,7 +77,30 @@ export DIRDUO_TEST_FTP="ftp://deck:steam@127.0.0.1:2121"
 export DIRDUO_TEST_FTP_DIR="$WORK/ftp"
 export DIRDUO_TEST_SFTP="sftp://$(id -un)@127.0.0.1:2222"
 export DIRDUO_TEST_SFTP_DIR="$WORK/sftp"
+
+# The phone: its storage is $WORK/phone/phone.
+if [ -n "${DIRDUO_ANDROID:-}" ]; then
+    DIRDUO_ANDROID=$(cd "$DIRDUO_ANDROID" && pwd)
+    mkdir -p "$WORK/phone"
+    bash "$DIRDUO_ANDROID/windows/testpeer/run.sh" "$WORK/phone" 18687 > "$WORK/phone.log" 2>&1 &
+    PHONE_PID=$!
+    for i in $(seq 1 240); do
+        grep -q READY "$WORK/phone.log" && break
+        kill -0 "$PHONE_PID" 2>/dev/null || break
+        sleep 0.5
+    done
+    grep -q READY "$WORK/phone.log" || { cat "$WORK/phone.log"; exit 1; }
+    export DIRDUO_TEST_DEVICE=127.0.0.1:18687
+    export DIRDUO_TEST_DEVICE_DIR="$WORK/phone/phone"
+    export DIRDUO_TEST_DEVICE_CONTROL="$WORK/phone/control"
+    export DIRDUO_TEST_DEVICE_LOG="$WORK/phone.log"
+fi
+
 export QT_QPA_PLATFORM=offscreen
+export XDG_CONFIG_HOME="$WORK/config"
+mkdir -p "$XDG_CONFIG_HOME"
+# The dirduo:// worker from the build, next to the installed ones.
+export QT_PLUGIN_PATH="$(cd "$BUILD" && pwd)/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 export XDG_RUNTIME_DIR="$WORK/runtime"
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 

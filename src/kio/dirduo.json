@@ -1,0 +1,21 @@
+{
+    "KDE-KIO-Protocols": {
+        "dirduo": {
+            "Class": ":local",
+            "Icon": "smartphone",
+            "copyFromFile": false,
+            "copyToFile": false,
+            "deleting": true,
+            "input": "none",
+            "listing": ["Name", "Type", "Size", "Date", "Access"],
+            "makedir": true,
+            "maxInstances": 12,
+            "maxInstancesPerHost": 4,
+            "moving": true,
+            "output": "filesystem",
+            "protocol": "dirduo",
+            "reading": true,
+            "writing": true
+        }
+    }
+}

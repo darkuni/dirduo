@@ -1,0 +1,75 @@
+name: Update channel
+
+# When a release's build is done: puts its Flatpaks on the release page, and
+# into the signed repository on GitHub Pages that installed copies update from.
+# This runs from main, not from the tag, because Pages only takes that.
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to put on the channel again, such as v0.3.0
+        required: true
+
+concurrency: update-channel
+
+permissions:
+  contents: write
+  actions: read
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is it a release?
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::$TAG is not a version"; exit 1; }
+          gh release view "$TAG" > /dev/null || { echo "::error::There is no release $TAG yet"; exit 1; }
+          mkdir in
+      - name: Flatpaks from the build
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          pattern: dirduo-*.flatpak
+          merge-multiple: true
+          path: in
+      - name: Flatpaks from the release
+        if: github.event_name == 'workflow_dispatch'
+        run: gh release download "$TAG" --pattern 'dirduo-*.flatpak' --dir in
+      - name: Make the channel
+        env:
+          KEY: ${{ secrets.DIRDUO_UPDATE_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::The DIRDUO_UPDATE_KEY secret is missing: run scripts/make-update-key.ps1"; exit 1; }
+          sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends flatpak ostree gnupg
+          [ "$(ls in/*.flatpak | wc -l)" = 2 ] || { echo "::error::Expected a Flatpak for each of the two architectures"; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/gpg"; mkdir -m 700 "$GNUPGHOME"
+          echo "$KEY" | tr -d '\r\n ' | base64 -d | gpg --batch -q --import
+          sh scripts/make-update-channel.sh in site https://darkuni.github.io/dirduo out
+          rm -rf "$GNUPGHOME"
+          (cd out && sha256sum *.flatpak > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Put the Flatpaks on the release page
+        run: gh release upload "$TAG" out/* --clobber

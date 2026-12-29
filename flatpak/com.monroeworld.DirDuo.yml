@@ -237,6 +237,11 @@ modules:
       - -DDIRDUO_REQUIRE_LIBARCHIVE=ON
       - -DDIRDUO_REQUIRE_MULTIMEDIA=ON
       - -DDIRDUO_REQUIRE_PDF=ON
+    # The dirduo:// worker (paired Android devices) must be where KIO looks,
+    # next to kio-extras' workers, and find its libraries.
+    post-install:
+      - w=$(find /app/lib -name kio_dirduo.so) && test -n "$w" && test -n "$(find "$(dirname "$w")" -name '*smb*.so')" || (echo 'kio_dirduo is not next to the smb worker' && exit 1)
+      - "! ldd $(find /app/lib -name kio_dirduo.so) | grep 'not found'"
     sources:
       - type: dir
         path: ..

@@ -9,7 +9,7 @@
 // USB drives, extra disks).
 struct DriveEntry
 {
-    enum class Kind { Root, Home, SdCard, Usb, Disk };
+    enum class Kind { Root, Home, SdCard, Usb, Disk, Device };
 
     Kind kind = Kind::Disk;
     QString name;   // label shown on the button
@@ -49,6 +49,9 @@ QList<DriveEntry> build(const QList<MountInfo> &mounts, const QStringList &mount
 QList<DriveEntry> scan();
 
 QList<MountInfo> currentMounts();
+
+// The paired Android devices, for the places that show them next to drives.
+QList<DriveEntry> devices();
 
 // The entry whose path contains `path`, preferring the deepest match. -1 if none.
 int indexContaining(const QList<DriveEntry> &drives, const QString &path);

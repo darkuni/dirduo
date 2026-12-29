@@ -1,4 +1,5 @@
 #include "ui/BreadcrumbBar.h"
+#include "core/Devices.h"
 #include "core/FileOps.h"
 #include <QHash>
 #include <QCollator>
@@ -150,10 +151,11 @@ void BreadcrumbBar::rebuild()
         root.setPath(QStringLiteral("/"));
         const QString rootLoc = Location::clean(root.toString(QUrl::FullyEncoded));
         Crumb server{url.scheme() == QLatin1String("coll") ? QStringLiteral("Collections")
+                         : Devices::isDeviceUrl(m_path)    ? Devices::nameFor(url)
                          : url.host().isEmpty()            ? url.scheme() + QLatin1Char(':')
                                                            : url.host(),
                      rootLoc};
-        server.icon = QStringLiteral("network-server");
+        server.icon = Devices::isDeviceUrl(m_path) ? QStringLiteral("smartphone") : QStringLiteral("network-server");
         // Servers and archives list their folders too, read in the background.
         server.canList = RemoteBackend::instance() != nullptr && url.scheme() != QLatin1String("coll");
         m_crumbs.append(server);

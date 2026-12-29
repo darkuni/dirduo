@@ -1,5 +1,7 @@
 #include "core/Location.h"
 
+#include "core/Devices.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -199,6 +201,8 @@ QString title(const QString &loc)
     if (loc.startsWith(QLatin1String("coll:"), Qt::CaseInsensitive))
         return QStringLiteral("Collections");
     const QUrl url(loc);
+    if (Devices::isDeviceUrl(loc))
+        return Devices::nameFor(url); // "Pixel 7", not "pixel-7"
     return url.host().isEmpty() ? url.scheme() + QLatin1Char(':') : url.host();
 }
 

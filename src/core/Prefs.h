@@ -30,6 +30,7 @@ public:
         // Double-clicking a script marked executable: 0 ask, 1 run it, 2 run
         // it in a terminal, 3 open it (as text). Programs always run.
         int scripts = 0;
+        bool lookForUpdates = true; // once a day, when DirDuo is a Flatpak
 
         // The standalone viewer (Show), as Opus's Viewer pages.
         struct Viewer

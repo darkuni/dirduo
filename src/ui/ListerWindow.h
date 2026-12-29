@@ -91,6 +91,10 @@ public:
     // Opens a file: programs run, else DirDuo's default app for its type,
     // else the desktop's.
     void openFile(const QString &path);
+    void checkForUpdates();
+    void restartForUpdate();
+    void openLocalFile(const QString &path);
+    void openDeviceFile(const QString &path);
     bool isDual() const { return m_dual; }
 
     enum class ToolbarPlace { Top, Bottom, Left, Right, Between, MenuBar };

@@ -33,6 +33,15 @@ Servers and archives (KIO):
 - Servers have no trash, so Delete on a server is permanent and says so before it happens
 - Passwords go through KDE's password prompt and wallet; SFTP also uses your `~/.ssh` keys
 
+Android phones and tablets:
+
+- Opens the files of a phone or tablet running [DirDuo for Android](https://github.com/darkuni/dirduo-android), over your own network, with no account: Go > Network and Servers > Android Devices... finds it, both screens show the same six digits, and both of you say yes. From then on it is a button on the drives bar, an entry in the tree's Network group and in the Network menu
+- Browse, copy both ways, Copy As, move, rename, New Folder, delete and drag and drop, with the same progress windows as servers. A device has no trash here, so Delete is permanent and says so first
+- Opening a file copies it over first and opens the copy, read-only
+- Its address is `dirduo://<name>/Internal storage/...`: aliases, favorites and tabs can point there. `Device GO="Pixel 7"` on a button opens it, `Device` alone opens the window
+- Everything is encrypted, and each side checks the other's key on every connection. What this computer may do (everything, or reading only) is set on the device, on its Devices screen. The list is `~/.config/dirduo/devices.json`; this computer's key is `device-key.pem` next to it
+- If a device does not show up, Type an Address... takes its address. Guest networks often keep devices apart
+
 ## Phase 2
 
 - Themes: Follow Desktop, DirDuo Light, DirDuo Dark and Workbench (Amiga blue, white and orange), from the Theme button, View > Theme or `Set THEME=`. File types have their own colors; SOURCE, DEST and a locked DEST each have an accent edge. Themes are `.ini` files: drop your own in `~/.config/dirduo/themes`
@@ -143,6 +152,7 @@ Every button, menu item, hotkey, drop and inline rename runs one of these. Butto
 | `Metadata` | `TITLE=`, `ARTIST=`, `ALBUMARTIST=`, `ALBUM=`, `GENRE=`, `COMMENT=`, `YEAR=`, `TRACK=<n>\|auto` (`START=`), `DISC=`, `TAKEN=`, `SHIFT=+1h\|-30m\|+2d`, `DESCRIPTION=`, `COPYRIGHT=` (empty clears), `COPY`, `PASTE` (`ALL`), `FILE=`, `PANE=toggle\|on\|off` |
 | `Undo` | no arguments: the latest; `ID=`, `LIST`, `LOG` (`FIND=`) |
 | `OpenWith` | `APP=<name or desktop id>` (asks when left out), `DEFAULT`, `FILE=...` |
+| `Device` | `GO=<name>` (`NEWTAB`, `OPENINDEST`), `FORGET=<name>`; nothing: the window to find, pair and forget Android devices |
 | `Server` | `GO=<name>` (`NEWTAB`, `OPENINDEST`), `ADD` (asks) or `ADD URL=... NAME=...`, `REMOVE=<name>`; nothing: the list |
 | `Show` | `FILE=...`, `AUTOFILELIST`, `LISTSIBLINGS`, `FULLSCREEN`, `SLIDESHOW`, `LISTERLINK`, `USEEXISTING=no`, `POS=x,y`, `SIZE=w,h`, `VIEWERCMD=...` (the viewer) |
 | `Sync` | `LEFT=`, `RIGHT=`, `MODE=update\|mirror\|twoway`, `COMPARE=datesize\|date\|size\|contents`, `EXCLUDE=*.tmp;...`, `RUN` |
@@ -369,20 +379,29 @@ ctest --test-dir build
 ./build/dirduo
 ```
 
-### Install a release
+### Install DirDuo
 
-Download from [Releases](https://github.com/darkuni/dirduo/releases/latest):
-
-- `dirduo-x86_64.flatpak`: Steam Deck, Linux PCs
-- `dirduo-aarch64.flatpak`: Steam Frame, ARM Linux
-
-In Desktop Mode open Konsole in the download folder and run (use the aarch64 file on a Frame):
+In Desktop Mode, open [the install page](https://darkuni.github.io/dirduo) and press **Install DirDuo**, or paste this into Konsole:
 
 ```sh
-flatpak install --user dirduo-x86_64.flatpak
+flatpak install --user https://darkuni.github.io/dirduo/dirduo.flatpakref
 ```
 
-It fetches the KDE runtime from Flathub the first time (a few hundred MB). DirDuo then shows up in the application menu, and runs as `flatpak run com.monroeworld.DirDuo`. Installing a newer one the same way updates it.
+It fetches the KDE runtime from Flathub the first time (a few hundred MB). DirDuo then shows up in the application menu, and runs as `flatpak run com.monroeworld.DirDuo`. The same address serves the Steam Deck and PCs (x86_64) and the Steam Frame (aarch64).
+
+**Updates** show up in Discover, and as a line at the bottom of DirDuo's window; nothing installs until you say so. DirDuo looks once a day (Preferences > General turns that off), and Help > Check for Updates... looks right away. Flatpak checks every update against DirDuo's signing key.
+
+**From a file.** The [releases](https://github.com/darkuni/dirduo/releases) have `dirduo-x86_64.flatpak` and `dirduo-aarch64.flatpak` too: `flatpak install --user dirduo-x86_64.flatpak`. From 0.3.0 on, those get updates as well.
+
+**Coming from 0.2.0 or a test build?** Those have no updates. Swap yours once; settings stay:
+
+```sh
+flatpak uninstall --user -y com.monroeworld.DirDuo; flatpak install --user -y https://darkuni.github.io/dirduo/dirduo.flatpakref
+```
+
+### Publishing a release
+
+Set the version in `CMakeLists.txt` and at the top of the releases in `data/com.monroeworld.DirDuo.metainfo.xml`, then publish a GitHub release with that tag (`v0.3.0`). The build puts the Flatpaks on the release page and into the update channel on GitHub Pages (`.github/workflows/channel.yml`). Once per project, `scripts/make-update-key.ps1` makes the signing key on Windows and walks through the two GitHub settings it needs. `tests/channel/run-channel-test.sh` plays the channel through with the real Flatpak.
 
 ### Flatpak on the Deck
 
@@ -407,6 +426,7 @@ flatpak install --user dirduo-x86_64.flatpak
 ```sh
 ctest --test-dir build --output-on-failure
 tests/remote/run-remote-tests.sh build   # starts an FTP and SSH server on localhost, needs KIO
+                                         # DIRDUO_ANDROID=<dirduo-android checkout> adds a stand-in phone
 QT_QPA_PLATFORM=offscreen ./build/dirduo_snapshot /tmp/dirduo-shots
 ```
 
