@@ -1,3 +1,5 @@
+#include "core/Sharing.h"
+#include "peer/PeerClient.h"
 #include "core/SelfUpdate.h"
 #include "ui/UpdateBar.h"
 #include "core/Devices.h"
@@ -3596,6 +3598,60 @@ dirduo.on("folderOpened", e => { opened.push(e.path); dirduo.save("last", e.path
         Servers::instance()->setItems({});
     }
 
+    void sharingInTheWindow()
+    {
+        QTemporaryDir shared;
+        auto *s = Sharing::instance();
+        s->setRootsForTesting({{QStringLiteral("Home"), shared.path()}});
+        s->setPortForTesting(18792);
+        auto *ds = Devices::instance();
+        const QString old(64, QLatin1Char('c'));
+        ds->add(old, QStringLiteral("Pixel 7"), QStringLiteral("127.0.0.1:1"));
+        DevicesDialog dlg;
+        dlg.setFoundForTesting({});
+        dlg.show();
+        QVERIFY(!dlg.shareBox()->isChecked());
+        QVERIFY(!dlg.accessBox()->isVisible());
+        dlg.shareBox()->click();
+        QVERIFY(s->isOn());
+        // One paired before gets nothing until told otherwise.
+        QVERIFY(dlg.accessBox()->isVisible());
+        QCOMPARE(dlg.accessBox()->currentText(), QStringLiteral("Nothing"));
+        QCOMPARE(ds->byFingerprint(old).access, QString());
+        dlg.accessBox()->setCurrentIndex(1);
+        Q_EMIT dlg.accessBox()->activated(1);
+        QCOMPARE(ds->byFingerprint(old).access, QStringLiteral("read"));
+
+        // A device asks. (It is this computer itself, which makes no difference.)
+        auto ask = [&](QPushButton *press) {
+            Device d;
+            bool ok = false;
+            std::unique_ptr<QThread> t(QThread::create([&]() {
+                Peer::pair(QStringLiteral("127.0.0.1:18792"), [](const QString &, const QString &, Peer::Connection &) { return true; }, &d, &ok);
+            }));
+            t->start();
+            [&]() { QTRY_VERIFY(dlg.showsCode()); }();
+            press->click();
+            while (!t->wait(20))
+                QCoreApplication::processEvents();
+            return ok;
+        };
+        QVERIFY(!ask(dlg.noButton()));
+        QTRY_VERIFY(!dlg.showsCode());
+        QCOMPARE(ds->items().size(), 1);
+        QVERIFY(ask(dlg.yesButton()));
+        QTRY_VERIFY(!dlg.showsCode());
+        QTRY_COMPARE(dlg.accessBox()->currentText(), QStringLiteral("Everything"));
+        QCOMPARE(ds->items().size(), 2);
+
+        dlg.shareBox()->click();
+        QVERIFY(!s->isOn());
+        QVERIFY(!dlg.accessBox()->isVisible());
+        for (const Device &d : ds->items())
+            ds->remove(d.fingerprint);
+        s->setRootsForTesting({});
+    }
+
     void updateLine()
     {
         QTemporaryDir updateDir;
@@ -3640,7 +3696,7 @@ dirduo.on("folderOpened", e => { opened.push(e.path); dirduo.save("last", e.path
         for (QAction *a : menu.actions())
             texts << a->text();
         QVERIFY(texts.contains(QStringLiteral("Pixel 7")));
-        QVERIFY(texts.contains(QStringLiteral("Android Devices...")));
+        QVERIFY(texts.contains(QStringLiteral("Paired Devices...")));
 
         // The window: what is paired opens, what is not gets paired.
         DevicesDialog dlg;

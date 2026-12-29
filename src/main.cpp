@@ -3,6 +3,7 @@
 #include "core/Paths.h"
 #include "core/Scripting.h"
 #include "core/SelfUpdate.h"
+#include "core/Sharing.h"
 #ifdef DIRDUO_HAVE_KIO
 #include "kio/KioBackend.h"
 #endif
@@ -70,5 +71,8 @@ int main(int argc, char *argv[])
     context.scripts().fire(QStringLiteral("started"), {}, context.activeLister());
     FileIndex::instance()->start(); // Index Search: loads the saved index, builds one when needed
     SelfUpdate::instance()->start();
-    return app.exec();
+    Sharing::instance()->startIfWanted();
+    const int result = app.exec();
+    Sharing::instance()->shutDown();
+    return result;
 }

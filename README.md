@@ -33,12 +33,15 @@ Servers and archives (KIO):
 - Servers have no trash, so Delete on a server is permanent and says so before it happens
 - Passwords go through KDE's password prompt and wallet; SFTP also uses your `~/.ssh` keys
 
-Android phones and tablets:
+Phones, tablets and other computers:
 
-- Opens the files of a phone or tablet running [DirDuo for Android](https://github.com/darkuni/dirduo-android), over your own network, with no account: Go > Network and Servers > Android Devices... finds it, both screens show the same six digits, and both of you say yes. From then on it is a button on the drives bar, an entry in the tree's Network group and in the Network menu
+- Opens the files of a phone or tablet running [DirDuo for Android](https://github.com/darkuni/dirduo-android), over your own network, with no account: Go > Network and Servers > Paired Devices... finds it, both screens show the same six digits, and both of you say yes. From then on it is a button on the drives bar, an entry in the tree's Network group and in the Network menu
 - Browse, copy both ways, Copy As, move, rename, New Folder, delete and drag and drop, with the same progress windows as servers. A device has no trash here, so Delete is permanent and says so first
 - Opening a file copies it over first and opens the copy, read-only
 - Its address is `dirduo://<name>/Internal storage/...`: aliases, favorites and tabs can point there. `Device GO="Pixel 7"` on a button opens it, `Device` alone opens the window
+- **The other way round:** in the same window, "Share this computer's files with paired devices" lets them open this one: DirDuo for Android, [DirDuo Drive](https://github.com/darkuni/dirduo-android) on Windows (as a drive letter), and DirDuo on other Linux computers, which pair with each other the same way. It is off until you turn it on, and works while DirDuo is open. Each device may open everything, read only, or nothing
+- What is shared is your home folder and the drives on the drives bar, not the system. `~/.ssh`, `~/.gnupg`, wallets, keyrings, the profiles of common browsers and DirDuo's own key never are; other programs' logins (Steam's, say) are ordinary files and are. Links are followed only within what is shared, and deleting never goes through one. Mind that "everything" is a lot: a device with it can change any other file of yours, so it is for devices you own
+- A firewall has to let TCP port 8687 and mDNS in. SteamOS has none by default; on Bazzite or Fedora: `sudo firewall-cmd --permanent --add-port=8687/tcp --add-service=mdns && sudo firewall-cmd --reload`
 - Everything is encrypted, and each side checks the other's key on every connection. What this computer may do (everything, or reading only) is set on the device, on its Devices screen. The list is `~/.config/dirduo/devices.json`; this computer's key is `device-key.pem` next to it
 - If a device does not show up, Type an Address... takes its address. Guest networks often keep devices apart
 
@@ -152,7 +155,7 @@ Every button, menu item, hotkey, drop and inline rename runs one of these. Butto
 | `Metadata` | `TITLE=`, `ARTIST=`, `ALBUMARTIST=`, `ALBUM=`, `GENRE=`, `COMMENT=`, `YEAR=`, `TRACK=<n>\|auto` (`START=`), `DISC=`, `TAKEN=`, `SHIFT=+1h\|-30m\|+2d`, `DESCRIPTION=`, `COPYRIGHT=` (empty clears), `COPY`, `PASTE` (`ALL`), `FILE=`, `PANE=toggle\|on\|off` |
 | `Undo` | no arguments: the latest; `ID=`, `LIST`, `LOG` (`FIND=`) |
 | `OpenWith` | `APP=<name or desktop id>` (asks when left out), `DEFAULT`, `FILE=...` |
-| `Device` | `GO=<name>` (`NEWTAB`, `OPENINDEST`), `FORGET=<name>`; nothing: the window to find, pair and forget Android devices |
+| `Device` | `GO=<name>` (`NEWTAB`, `OPENINDEST`), `FORGET=<name>`; nothing: the window to find, pair and forget devices, and to share this computer |
 | `Server` | `GO=<name>` (`NEWTAB`, `OPENINDEST`), `ADD` (asks) or `ADD URL=... NAME=...`, `REMOVE=<name>`; nothing: the list |
 | `Show` | `FILE=...`, `AUTOFILELIST`, `LISTSIBLINGS`, `FULLSCREEN`, `SLIDESHOW`, `LISTERLINK`, `USEEXISTING=no`, `POS=x,y`, `SIZE=w,h`, `VIEWERCMD=...` (the viewer) |
 | `Sync` | `LEFT=`, `RIGHT=`, `MODE=update\|mirror\|twoway`, `COMPARE=datesize\|date\|size\|contents`, `EXCLUDE=*.tmp;...`, `RUN` |

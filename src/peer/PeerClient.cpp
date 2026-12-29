@@ -3,12 +3,15 @@
 #include "peer/PeerDiscovery.h"
 
 #include <QCryptographicHash>
+#include <QElapsedTimer>
 #include <QNetworkProxy>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSslKey>
 #include <QSslSocket>
 #include <QtEndian>
+
+#include <unistd.h>
 
 namespace Peer {
 
@@ -135,6 +138,64 @@ bool Connection::isOpen() const
     return m_socket && m_socket->state() == QAbstractSocket::ConnectedState;
 }
 
+void Connection::prepare(const QSslCertificate &cert, const QSslKey &key)
+{
+    m_socket = std::make_unique<QSslSocket>();
+    m_socket->setProxy(QNetworkProxy::NoProxy);
+    QSslConfiguration conf = m_socket->sslConfiguration();
+    conf.setProtocol(QSsl::TlsV1_2OrLater);
+    conf.setLocalCertificate(cert);
+    conf.setPrivateKey(key);
+    conf.setCaCertificates({});
+    // There is no certificate authority between a computer and a phone.
+    // Instead of a chain check, the certificate itself has to be the one seen
+    // at pairing: compared by whoever calls, before anything is sent.
+    conf.setPeerVerifyMode(QSslSocket::VerifyNone);
+    m_socket->setSslConfiguration(conf);
+}
+
+bool Connection::accept(int fd, const QByteArray &identityPem)
+{
+    close();
+    const QSslCertificate cert(identityPem, QSsl::Pem);
+    const QSslKey key(identityPem, QSsl::Ec, QSsl::Pem);
+    m_ownFingerprint = fingerprintOf(cert);
+    prepare(cert, key);
+    m_socket->setPeerVerifyMode(QSslSocket::QueryPeer); // asks for theirs
+    if (!m_socket->setSocketDescriptor(fd)) {
+        ::close(fd);
+        m_socket.reset();
+        return false;
+    }
+    m_socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+    m_socket->startServerEncryption();
+    if (!m_socket->waitForEncrypted(15000) || m_socket->peerCertificate().isNull()) {
+        close();
+        return false;
+    }
+    m_fingerprint = fingerprintOf(m_socket->peerCertificate());
+    return true;
+}
+
+bool Connection::flushAll()
+{
+    if (!flush())
+        return false;
+    while (m_socket->bytesToWrite() + m_socket->encryptedBytesToWrite() > 0) {
+        if (!m_socket->waitForBytesWritten(5000))
+            return false;
+    }
+    return true;
+}
+
+void Connection::drain(int ms)
+{
+    QElapsedTimer clock;
+    clock.start();
+    while (isOpen() && clock.elapsed() < ms && waitForData(300))
+        m_socket->readAll();
+}
+
 Error Connection::open(const QString &address, const QString &want)
 {
     close();
@@ -150,15 +211,7 @@ Error Connection::open(const QString &address, const QString &want)
         return {Problem::Setup, why.isEmpty() ? QStringLiteral("This computer's key (device-key.pem) is damaged.") : why};
     m_ownFingerprint = fingerprintOf(cert);
 
-    m_socket = std::make_unique<QSslSocket>();
-    m_socket->setProxy(QNetworkProxy::NoProxy);
-    m_socket->setProtocol(QSsl::TlsV1_2OrLater);
-    m_socket->setLocalCertificate(cert);
-    m_socket->setPrivateKey(key);
-    // There is no certificate authority between a computer and a phone.
-    // Instead of a chain check, the certificate itself has to be the one seen
-    // at pairing: compared below, before anything is sent.
-    m_socket->setPeerVerifyMode(QSslSocket::VerifyNone);
+    prepare(cert, key);
     m_socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     m_socket->connectToHostEncrypted(host, port);
     if (!m_socket->waitForConnected(5000)) {
@@ -319,9 +372,9 @@ Client::Client(const Device &device)
 QString Client::friendly(const QString &refusal) const
 {
     if (refusal == QLatin1String("This device isn't paired"))
-        return QStringLiteral("%1 no longer has this computer in its list. Pair it again: Go > Network and Servers > Android Devices...").arg(m_device.name);
+        return QStringLiteral("%1 no longer has this computer in its list. Pair it again: Go > Network and Servers > Paired Devices...").arg(m_device.name);
     if (refusal == QLatin1String("The other device allows reading only"))
-        return QStringLiteral("%1 lets this computer read only. To change that, open Devices in DirDuo on %1 and give this computer full access.").arg(m_device.name);
+        return QStringLiteral("%1 lets this computer read only. To change that, open the list of paired devices in DirDuo on %1 and give this computer full access.").arg(m_device.name);
     if (refusal == QLatin1String("Update DirDuo on the other device"))
         return QStringLiteral("DirDuo on %1 is too old for this. Update it there.").arg(m_device.name);
     return refusal;
@@ -356,7 +409,7 @@ Error Client::connect()
         }
     }
     if (e && e.problem != Problem::Setup)
-        e.text = QStringLiteral("%1 can't be found on this network. Check that it is awake, on the same Wi-Fi, and that sharing is on in DirDuo's Devices screen.")
+        e.text = QStringLiteral("%1 can't be found on this network. Check that it is awake, on the same Wi-Fi, and that sharing is on in its DirDuo.")
                      .arg(m_device.name);
     return e;
 }
@@ -544,7 +597,7 @@ Error pair(const QString &address, const std::function<bool(const QString &, con
     Connection c;
     if (Error e = c.open(address, QString())) {
         if (e.problem == Problem::Unreachable)
-            e.text = QStringLiteral("No answer from %1. Open Devices in DirDuo on the other device, keep it on screen, and try again.").arg(address);
+            e.text = QStringLiteral("No answer from %1. Open DirDuo there with its list of devices showing and sharing on, and try again.").arg(address);
         return e;
     }
     // Both sides mix in a random number, and ours is promised (as a hash)
@@ -558,7 +611,7 @@ Error pair(const QString &address, const std::function<bool(const QString &, con
         return c.broken();
     if (Error e = c.answer()) {
         if (e.text == QLatin1String("Open the pairing screen on the other device first"))
-            e.text = QStringLiteral("Open Devices in DirDuo on the other device and keep it on screen, then try again.");
+            e.text = QStringLiteral("Open the list of devices in DirDuo on the other device, leave it showing, then try again.");
         return e;
     }
     QByteArray theirs(32, Qt::Uninitialized);

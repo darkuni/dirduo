@@ -48,9 +48,12 @@ private Q_SLOTS:
         QCOMPARE(Location::title(QStringLiteral("dirduo://pixel-7/")), QStringLiteral("Work phone"));
         QCOMPARE(Location::title(QStringLiteral("dirduo://pixel-7/Internal%20storage")), QStringLiteral("Internal storage"));
         const QList<DriveEntry> drives = DriveList::devices();
-        QCOMPARE(drives.size(), 4);
+        QCOMPARE(drives.size(), 1); // the others never had an address, so there is nothing to open
+        ds->setAddress(b, QStringLiteral("10.0.0.3:8687"));
+        const QList<DriveEntry> two = DriveList::devices();
+        QCOMPARE(two.size(), 2);
         QCOMPARE(DriveList::indexContaining(drives, QStringLiteral("dirduo://pixel-7/Internal%20storage/DCIM")), 0);
-        QCOMPARE(DriveList::indexContaining(drives, QStringLiteral("dirduo://pixel-7-2/")), 1);
+        QCOMPARE(DriveList::indexContaining(two, QStringLiteral("dirduo://pixel-7-2/")), 1);
         QCOMPARE(DriveList::indexContaining(drives, QStringLiteral("/home")), -1);
         QVERIFY(ds->remove(a));
         QVERIFY(!ds->remove(a));

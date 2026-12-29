@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 
+class QSslKey;
 class QSslSocket;
 
 // The client side of DirDuo for Android's file sharing: TLS with a certificate
@@ -64,6 +65,8 @@ public:
 
     // want: the fingerprint it must show; empty only while pairing.
     Error open(const QString &address, const QString &want);
+    // The other end: a device connected to us. Takes the descriptor over.
+    bool accept(int fd, const QByteArray &identityPem);
     void close();
     bool isOpen() const;
     QString fingerprint() const { return m_fingerprint; }
@@ -76,6 +79,8 @@ public:
     void putString(const QString &s);
     void putRaw(const QByteArray &b);
     bool flush();
+    bool flushAll(); // and wait until it is on its way
+    void drain(int ms); // reads and forgets what still comes
     bool getRaw(char *to, qint64 n);
     bool getByte(quint8 *v);
     bool getInt(qint32 *v);
@@ -88,6 +93,7 @@ public:
     Error broken() const;
 
 private:
+    void prepare(const QSslCertificate &cert, const QSslKey &key);
     std::unique_ptr<QSslSocket> m_socket;
     QByteArray m_out;
     QString m_fingerprint;

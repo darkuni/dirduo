@@ -1,8 +1,12 @@
 #include "ui/DevicesDialog.h"
 
+#include "core/Sharing.h"
 #include "peer/PeerClient.h"
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QElapsedTimer>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
@@ -45,7 +49,7 @@ struct DevicesDialog::Pairing
 DevicesDialog::DevicesDialog(QWidget *parent)
     : QDialog(parent)
 {
-    setWindowTitle(QStringLiteral("Android Devices"));
+    setWindowTitle(QStringLiteral("Paired Devices"));
     m_pages = new QStackedWidget(this);
     auto *outer = new QVBoxLayout(this);
     outer->addWidget(m_pages);
@@ -54,8 +58,8 @@ DevicesDialog::DevicesDialog(QWidget *parent)
     auto *first = new QWidget(m_pages);
     auto *layout = new QVBoxLayout(first);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto *intro = new QLabel(QStringLiteral("On your phone or tablet, open DirDuo, then its <b>Devices</b> screen, and leave it showing. "
-                                            "It appears here when both are on the same network."),
+    auto *intro = new QLabel(QStringLiteral("On the other device, open DirDuo's list of devices and leave it showing: <b>Devices</b> on a phone or tablet, "
+                                            "this same window on a computer. It appears here when both are on the same network."),
                              first);
     intro->setWordWrap(true);
     layout->addWidget(intro);
@@ -83,6 +87,28 @@ DevicesDialog::DevicesDialog(QWidget *parent)
     m_status->setWordWrap(true);
     m_status->setTextFormat(Qt::PlainText);
     layout->addWidget(m_status);
+
+    auto *share = new QGroupBox(QStringLiteral("This computer"), first);
+    auto *sl = new QVBoxLayout(share);
+    m_share = new QCheckBox(QStringLiteral("&Share this computer's files with paired devices"), share);
+    m_shareText = new QLabel(share);
+    m_shareText->setWordWrap(true);
+    m_shareText->setTextFormat(Qt::PlainText);
+    auto *ar = new QHBoxLayout;
+    m_accessLabel = new QLabel(share);
+    m_accessLabel->setTextFormat(Qt::PlainText);
+    m_access = new QComboBox(share);
+    m_access->addItem(QStringLiteral("Nothing"), QStringLiteral("none"));
+    m_access->addItem(QStringLiteral("Reading only"), QStringLiteral("read"));
+    m_access->addItem(QStringLiteral("Everything"), QStringLiteral("full"));
+    m_accessLabel->setBuddy(m_access);
+    ar->addWidget(m_accessLabel);
+    ar->addWidget(m_access);
+    ar->addStretch(1);
+    sl->addWidget(m_share);
+    sl->addWidget(m_shareText);
+    sl->addLayout(ar);
+    layout->addWidget(share);
     m_pages->addWidget(first);
 
     // The question.
@@ -129,25 +155,57 @@ DevicesDialog::DevicesDialog(QWidget *parent)
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     connect(m_yes, &QPushButton::clicked, this, [this]() { answer(true); });
     connect(m_no, &QPushButton::clicked, this, [this]() { answer(false); });
-    connect(Devices::instance(), &Devices::changed, this, &DevicesDialog::rebuild);
+    connect(Devices::instance(), &Devices::changed, this, [this]() {
+        rebuild();
+        refreshSharing();
+    });
     connect(&m_search, &QFutureWatcherBase::finished, this, [this]() {
         if (!m_searching)
             return;
         m_searchedOnce = true;
         m_found = m_search.result();
+        for (const Peer::Found &f : std::as_const(m_found)) {
+            const Device d = Devices::instance()->byFingerprint(f.fingerprint);
+            if (d.fingerprint.isEmpty())
+                continue;
+            if (d.address != f.address)
+                Devices::instance()->setAddress(f.fingerprint, f.address);
+            if (d.computer != f.computer)
+                Devices::instance()->setComputer(f.fingerprint, f.computer);
+        }
         if (!m_pairing) {
             m_status->clear();
             rebuild();
         }
         QTimer::singleShot(1500, this, &DevicesDialog::search);
     });
+    connect(m_share, &QCheckBox::clicked, this, &DevicesDialog::shareToggled);
+    connect(m_access, &QComboBox::activated, this, [this](int i) {
+        if (const QListWidgetItem *it = m_list->currentItem())
+            Devices::instance()->setAccess(it->data(FingerprintRole).toString(), m_access->itemData(i).toString());
+    });
+    Sharing *sharing = Sharing::instance();
+    connect(sharing, &Sharing::changed, this, &DevicesDialog::refreshSharing);
+    connect(sharing, &Sharing::asked, this, &DevicesDialog::incoming);
+    connect(sharing, &Sharing::askedNoMore, this, &DevicesDialog::incomingOver);
+    connect(sharing, &Sharing::paired, this, [this](const QString &fp) {
+        const QString name = Devices::instance()->byFingerprint(fp).name;
+        m_incoming = 0;
+        m_pages->setCurrentIndex(0);
+        m_status->setText(QStringLiteral("Paired with %1. It can open this computer now.").arg(name));
+        rebuild();
+        select(fp);
+    });
+    sharing->setPairingOpen(true);
     rebuild();
-    resize(fontMetrics().averageCharWidth() * 78, fontMetrics().height() * 20);
+    refreshSharing();
+    resize(fontMetrics().averageCharWidth() * 82, fontMetrics().height() * 27);
     QTimer::singleShot(0, this, &DevicesDialog::search);
 }
 
 DevicesDialog::~DevicesDialog()
 {
+    Sharing::instance()->setPairingOpen(false);
     if (m_pairing)
         m_pairing->say(0);
 }
@@ -177,8 +235,8 @@ void DevicesDialog::rebuild()
     const QListWidgetItem *was = m_list->currentItem();
     const QString current = was ? was->data(FingerprintRole).toString() : QString();
     m_list->clear();
-    auto add = [&](const QString &fp, const QString &name, const QString &line, const QString &address, bool paired) {
-        auto *it = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("smartphone"), QIcon::fromTheme(QStringLiteral("phone"))),
+    auto add = [&](const QString &fp, const QString &name, const QString &line, const QString &address, bool paired, bool computer) {
+        auto *it = new QListWidgetItem(computer ? QIcon::fromTheme(QStringLiteral("computer")) : QIcon::fromTheme(QStringLiteral("smartphone"), QIcon::fromTheme(QStringLiteral("phone"))),
                                        name + QLatin1Char('\n') + line, m_list);
         it->setData(FingerprintRole, fp);
         it->setData(PairedRole, paired);
@@ -193,15 +251,16 @@ void DevicesDialog::rebuild()
         for (const Peer::Found &f : std::as_const(m_found))
             here = here || f.fingerprint == d.fingerprint;
         add(d.fingerprint, d.name,
-            here              ? QStringLiteral("Paired. On this network now.")
+            here                    ? QStringLiteral("Paired. On this network now.")
+                : d.address.isEmpty() ? QStringLiteral("Paired. It has not shared files of its own so far.")
                 : m_searchedOnce ? QStringLiteral("Paired. Not seen on this network right now.")
                                  : QStringLiteral("Paired."),
-            d.address, true);
+            d.address, true, d.computer);
     }
     for (const Peer::Found &f : std::as_const(m_found)) {
         const bool paired = std::any_of(known.cbegin(), known.cend(), [&f](const Device &d) { return d.fingerprint == f.fingerprint; });
         if (!paired)
-            add(f.fingerprint, f.name, QStringLiteral("Not paired yet. %1").arg(f.address), f.address, false);
+            add(f.fingerprint, f.name, QStringLiteral("Not paired yet. %1").arg(f.address), f.address, false, f.computer);
     }
     if (!m_list->currentItem() && m_list->count() > 0)
         m_list->setCurrentRow(0);
@@ -219,15 +278,86 @@ void DevicesDialog::updateButtons()
     const QListWidgetItem *it = m_list->currentItem();
     const bool paired = it && it->data(PairedRole).toBool();
     m_main->setText(it && !paired ? QStringLiteral("&Pair...") : QStringLiteral("&Open"));
-    m_main->setEnabled(it && !m_pairing);
+    m_main->setEnabled(it && !m_pairing && !(paired && it->data(AddressRole).toString().isEmpty()));
     m_forget->setEnabled(paired && !m_pairing);
     m_address->setEnabled(!m_pairing);
+    // What the selected one may do here.
+    const bool on = Sharing::instance()->isOn();
+    m_accessLabel->setVisible(paired && on);
+    m_access->setVisible(paired && on);
+    if (paired) {
+        m_accessLabel->setText(QStringLiteral("%1 &may open here:").arg(it->data(NameRole).toString().replace(QLatin1Char('&'), QLatin1String("&&"))));
+        m_access->setCurrentIndex(qMax(0, m_access->findData(Devices::instance()->byFingerprint(it->data(FingerprintRole).toString()).access)));
+    }
+}
+
+void DevicesDialog::shareToggled(bool on)
+{
+    if (!on) {
+        Sharing::instance()->stop();
+        return;
+    }
+    QString why;
+    if (!Sharing::instance()->start(&why)) {
+        m_share->setChecked(false);
+        m_status->setText(why);
+    }
+}
+
+void DevicesDialog::refreshSharing()
+{
+    const Sharing *s = Sharing::instance();
+    m_share->setChecked(s->isOn());
+    if (!s->isOn()) {
+        m_shareText->setText(QStringLiteral("Off. Nobody can open this computer."));
+    } else {
+        const QString address = s->address();
+        QString text = QStringLiteral("On while DirDuo is open, as \"%1\"").arg(Devices::ownName());
+        if (!address.isEmpty())
+            text += QStringLiteral(" at %1").arg(address);
+        text += QStringLiteral(". Your home folder and drives are shared, except SSH and GPG keys, wallets and web browser profiles.");
+        const QList<Device> all = Devices::instance()->items();
+        if (std::any_of(all.cbegin(), all.cend(), [](const Device &d) { return d.access.isEmpty(); }))
+            text += QStringLiteral(" Devices you paired before this was on may open nothing until you choose below.");
+        m_shareText->setText(text);
+    }
+    updateButtons();
+}
+
+void DevicesDialog::incoming(int question, const QString &name, const QString &code)
+{
+    if (m_pairing) { // one question at a time
+        Sharing::instance()->answer(question, false);
+        return;
+    }
+    m_incoming = question;
+    showCode(name, code);
+    m_waiting->setText(QStringLiteral("Say yes on both. That device can then open and change this computer's files. You can cut that back to reading, or end it, in this window at any time."));
+}
+
+void DevicesDialog::incomingOver(int question)
+{
+    if (question != m_incoming)
+        return;
+    m_incoming = 0;
+    m_pages->setCurrentIndex(0);
+    m_status->setText(QStringLiteral("Not paired: one side said no, or the time ran out."));
+}
+
+void DevicesDialog::select(const QString &fingerprint)
+{
+    for (int i = 0; i < m_list->count(); ++i) {
+        if (m_list->item(i)->data(FingerprintRole).toString() == fingerprint)
+            m_list->setCurrentRow(i);
+    }
 }
 
 void DevicesDialog::openCurrent()
 {
     const QListWidgetItem *it = m_list->currentItem();
     if (!it || m_pairing)
+        return;
+    if (it->data(PairedRole).toBool() && it->data(AddressRole).toString().isEmpty())
         return;
     if (!it->data(PairedRole).toBool()) {
         pairWith(it->data(AddressRole).toString(), it->data(NameRole).toString());
@@ -265,14 +395,14 @@ void DevicesDialog::forgetCurrent()
     const QString name = it->data(NameRole).toString();
     const QString fp = it->data(FingerprintRole).toString();
     if (QMessageBox::question(this, windowTitle(),
-                              QStringLiteral("Forget %1? This computer can then no longer open it. Its own list keeps this computer until you remove it there.").arg(name))
+                              QStringLiteral("Forget %1? Neither can open the other from here on. Its own list keeps this computer until you remove it there.").arg(name))
         == QMessageBox::Yes)
         Devices::instance()->remove(fp);
 }
 
 void DevicesDialog::pairWith(const QString &address, const QString &name)
 {
-    if (m_pairing)
+    if (m_pairing || m_incoming)
         return;
     m_pairing = std::make_shared<Pairing>();
     m_status->setText(QStringLiteral("Connecting to %1...").arg(name));
@@ -324,7 +454,8 @@ void DevicesDialog::showCode(const QString &name, const QString &code)
 {
     m_question->setText(QStringLiteral("Does %1 show this number too?").arg(name));
     m_code->setText(code.left(3) + QLatin1Char(' ') + code.mid(3));
-    m_waiting->setText(QStringLiteral("Say yes on both. This computer can then open that device's files. You can cut that back to reading, or end it, on the device at any time."));
+    m_waiting->setText(QStringLiteral("Say yes on both. This computer can then open that device's files%1. Either side can cut that back to reading, or end it, at any time.")
+                           .arg(Sharing::instance()->isOn() ? QStringLiteral(", and it can open and change this computer's") : QString()));
     m_yes->setEnabled(true);
     m_pages->setCurrentIndex(1);
     m_no->setFocus(); // a stray Enter must not say yes
@@ -334,6 +465,8 @@ void DevicesDialog::answer(bool yes)
 {
     if (m_pairing)
         m_pairing->say(yes ? 1 : 0);
+    else if (m_incoming)
+        Sharing::instance()->answer(m_incoming, yes);
     m_yes->setEnabled(false);
     if (yes)
         m_waiting->setText(QStringLiteral("Waiting for the other device. Say yes there too."));
@@ -354,10 +487,10 @@ void DevicesDialog::pairingDone(const Peer::Found &with, const QString &error, c
     rebuild();
     if (!ok)
         return;
-    for (int i = 0; i < m_list->count(); ++i) {
-        if (m_list->item(i)->data(FingerprintRole).toString() == device.fingerprint)
-            m_list->setCurrentRow(i);
-    }
+    // The question said that it goes both ways when sharing is on.
+    if (Sharing::instance()->isOn() && device.access.isEmpty())
+        Devices::instance()->setAccess(device.fingerprint, QStringLiteral("full"));
+    select(device.fingerprint);
     m_main->setFocus();
     Q_EMIT paired(device.url());
 }

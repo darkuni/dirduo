@@ -204,6 +204,8 @@ QList<DriveEntry> devices()
 {
     QList<DriveEntry> out;
     for (const ::Device &d : Devices::instance()->items()) {
+        if (d.address.isEmpty())
+            continue; // it opens this computer, and never shared anything itself
         DriveEntry e;
         e.kind = DriveEntry::Kind::Device;
         e.name = d.name;

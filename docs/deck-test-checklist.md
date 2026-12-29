@@ -39,9 +39,11 @@ and Wayland session, the SD card and a real server. Roughly 15 minutes.
 - [ ] Middle-click the Home button in a folder; go elsewhere; click Home: back in that folder (in either display). Right-click Home > Reset.
 - [ ] Network button on the drives bar: your Windows/Samba machines show up. Open a share, sign in, copy both ways.
 - [ ] Network arrow > Add Server...: add your NAS (SFTP or SMB). It appears in the arrow menu, Go > Network and Servers, and the tree's Network group. Manage Servers... edits and removes.
-- [ ] Network arrow > Android Devices..., with DirDuo open on the phone at its Devices screen: the phone shows up. Pair: same six digits on both; yes on both. It is on the drives bar.
+- [ ] Network arrow > Paired Devices..., with DirDuo open on the phone at its Devices screen: the phone shows up. Pair: same six digits on both; yes on both. It is on the drives bar.
 - [ ] Open the phone, copy a folder each way, rename something, delete it. Double-click a picture and a video on it: they open.
 - [ ] Help > Check for Updates...: says you have the newest version (or, in a build from Actions, that it came from a file). After the next release: the line at the bottom, Update, Restart Now, and the same tabs are back.
+- [ ] Paired Devices > Share this computer's files, and give the phone "Everything". On the phone the Deck shows up as a place: open it, copy a folder each way, play a video from it. Set it to "Reading only" and try to delete something there: refused, with the reason. Turn sharing off: gone.
+- [ ] The same from DirDuo Drive on a PC: the Deck gets a drive letter.
 - [ ] Put the phone to sleep and click it: a plain message within ten seconds, no hang. Wake it, turn its Wi-Fi off and on, open it again.
 - [ ] Customize a toolbar, add a button, New Script; select some files and click it: the output window lists them. Try `# dirduo: terminal`, and a script that fails (`exit 1`).
 - [ ] Right-click a ROM or a text file > Open With: your apps (Flatpak ones too) are listed with icons. Other Application...: tick Always use; double-clicking the file now opens it there.
